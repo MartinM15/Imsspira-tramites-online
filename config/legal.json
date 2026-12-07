@@ -1,0 +1,44 @@
+{
+  "version": "2026-11-19-borrador",
+  "vigente_desde": "2026-11-19",
+  "revisado_por_abogado": false,
+  "empresa": {
+    "razon_social": "IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V.",
+    "ciudad": "Guadalajara",
+    "estado": "Jalisco"
+  },
+  "pago_honorarios": {
+    "momento": "mismo_dia_de_recepcion",
+    "plazo_maximo_dias_habiles": 1
+  },
+  "interes_moratorio": {
+    "aplica": true,
+    "tasa_porcentaje": null,
+    "periodicidad": "mensual",
+    "tope_porcentaje_anual": null
+  },
+  "penalizacion_cancelacion": {
+    "aplica": true,
+    "tipo": "porcentaje_honorarios",
+    "valor": null
+  },
+  "proteccion_datos": {
+    "ley": "Ley Federal de Protección de Datos Personales en Posesión de los Particulares"
+  },
+  "garantia_cobro": {
+    "usa_pagare": false,
+    "texto_ejecucion": null
+  },
+  "contrasena_afore": {
+    "capturar": true,
+    "dias_retencion_tras_cierre": 0
+  },
+  "tabla_honorarios": [
+    { "desde": 30000, "hasta": null, "honorarios": 9000 },
+    { "desde": 25000, "hasta": 30000, "honorarios": 8000 },
+    { "desde": 20000, "hasta": 25000, "honorarios": 7000 },
+    { "desde": 15000, "hasta": 20000, "honorarios": 6000 },
+    { "desde": 10000, "hasta": 15000, "honorarios": 5000 },
+    { "desde": 0, "hasta": 10000, "honorarios": 4000 }
+  ]
+}

@@ -1,0 +1,126 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+const sql = readFileSync(new URL("../../../supabase/migrations/0001_inicial.sql", import.meta.url), "utf8");
+let db: PGlite;
+const ASESOR = "00000000-0000-0000-0000-000000000001";
+const ADMIN = "00000000-0000-0000-0000-000000000002";
+let cuenta: string;
+
+async function nuevaSolicitud(extra = "") {
+  const r = await db.query<{ id: string }>(
+    `insert into solicitud (nombre, telefono, curp_cifrado, curp_hmac, nss_cifrado, afore, saldo_centavos,
+       honorarios_centavos, cuenta_pago_id, config_legal_version, creado_por, modificado_por ${extra ? "," + extra.split("=")[0] : ""})
+     values ('Ana Pérez','3312345678','\\x01','h','\\x02','Profuturo',3000000,900000,$1,'v1',$2,$2 ${extra ? "," + extra.split("=")[1] : ""})
+     returning id`,
+    [cuenta, ASESOR],
+  );
+  return r.rows[0]!.id;
+}
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`create schema auth; create table auth.users (id uuid primary key);`);
+  await db.exec(`insert into auth.users values ('${ASESOR}'),('${ADMIN}');`);
+  await db.exec(sql);
+  await db.exec(`insert into usuario_panel (id, nombre, rol) values ('${ASESOR}','Asesor Uno','asesor'),('${ADMIN}','Admin','admin');`);
+  const c = await db.query<{ id: string }>(
+    `insert into cuenta_pago (banco, clabe, beneficiario) values ('BBVA','012345678901234567','IMSSPIRA') returning id`,
+  );
+  cuenta = c.rows[0]!.id;
+});
+
+describe("esquema", () => {
+  it("genera folios consecutivos", async () => {
+    const a = await nuevaSolicitud();
+    const b = await nuevaSolicitud();
+    const f = await db.query<{ folio: string }>(`select folio from solicitud where id in ($1,$2) order by folio`, [a, b]);
+    expect(f.rows[0]!.folio).toMatch(/^IMS-\d{6}$/);
+    expect(f.rows[0]!.folio).not.toBe(f.rows[1]!.folio);
+  });
+  it("rechaza CLABE y teléfono inválidos", async () => {
+    await expect(db.query(`insert into cuenta_pago (banco, clabe, beneficiario) values ('X','123','Y')`)).rejects.toThrow();
+    await expect(
+      db.query(
+        `insert into solicitud (nombre, telefono, curp_cifrado, curp_hmac, nss_cifrado, afore, saldo_centavos, honorarios_centavos, cuenta_pago_id, config_legal_version, creado_por, modificado_por)
+         values ('A','123','\\x01','h','\\x02','P',1,1,$1,'v',$2,$2)`, [cuenta, ASESOR]),
+    ).rejects.toThrow();
+  });
+  it("pagado exige quién y cuándo", async () => {
+    const id = await nuevaSolicitud();
+    await expect(db.query(`update solicitud set pagado = true where id = $1`, [id])).rejects.toThrow();
+    await db.query(`update solicitud set pagado = true, pagado_marcado_por = $2, pagado_en = now() where id = $1`, [id, ASESOR]);
+  });
+});
+
+describe("enlaces", () => {
+  it("solo un enlace activo por solicitud; se puede regenerar tras cancelar", async () => {
+    const id = await nuevaSolicitud();
+    const h1 = "a".repeat(64), h2 = "b".repeat(64), h3 = "c".repeat(64);
+    const ins = (h: string) => db.query(
+      `insert into token_enlace (solicitud_id, token_hash, creado_por, expira_en) values ($1,$2,$3, now() + interval '72 hours')`, [id, h, ASESOR]);
+    await ins(h1);
+    await expect(ins(h2)).rejects.toThrow();
+    await db.query(`update token_enlace set cancelado_en = now(), cancelado_por = $2 where token_hash = $1`, [h1, ASESOR]);
+    await ins(h3);
+  });
+  it("rechaza hashes mal formados", async () => {
+    const id = await nuevaSolicitud();
+    await expect(db.query(
+      `insert into token_enlace (solicitud_id, token_hash, creado_por, expira_en) values ($1,'token-en-claro',$2, now())`, [id, ASESOR])).rejects.toThrow();
+  });
+  it("bloquea cambiar honorarios después de generar enlace", async () => {
+    const id = await nuevaSolicitud();
+    await db.query(`update solicitud set honorarios_centavos = 800000 where id = $1`, [id]); // antes: permitido
+    await db.query(`insert into token_enlace (solicitud_id, token_hash, creado_por, expira_en) values ($1,$2,$3, now() + interval '1 day')`, [id, "d".repeat(64), ASESOR]);
+    await expect(db.query(`update solicitud set honorarios_centavos = 700000 where id = $1`, [id])).rejects.toThrow(/bloqueados/);
+  });
+});
+
+describe("trámite firmado", () => {
+  it("bloquea datos pero permite pagado y notas", async () => {
+    const id = await nuevaSolicitud();
+    await db.query(`update solicitud set estado = 'firmada' where id = $1`, [id]);
+    await expect(db.query(`update solicitud set nombre = 'Otro' where id = $1`, [id])).rejects.toThrow(/firmada/);
+    await expect(db.query(`update solicitud set saldo_centavos = 1 where id = $1`, [id])).rejects.toThrow(/firmada/);
+    await db.query(`update solicitud set notas = 'ok', pagado = true, pagado_marcado_por = $2, pagado_en = now() where id = $1`, [id, ADMIN]);
+  });
+});
+
+describe("bitácoras de solo inserción", () => {
+  it("auditoría encadena hashes y no se puede editar ni borrar", async () => {
+    for (const accion of ["copiar_curp", "ver_ine", "mostrar_afore"]) {
+      await db.query(`insert into auditoria (usuario_id, accion, detalle) values ($1,$2,'{}')`, [ASESOR, accion]);
+    }
+    const r = await db.query<{ hash: string; hash_previo: string | null }>(`select hash, hash_previo from auditoria order by id`);
+    expect(r.rows[0]!.hash_previo).toBeNull();
+    expect(r.rows[1]!.hash_previo).toBe(r.rows[0]!.hash);
+    expect(r.rows[2]!.hash_previo).toBe(r.rows[1]!.hash);
+    await expect(db.query(`update auditoria set accion = 'x'`)).rejects.toThrow(/solo inserción/);
+    await expect(db.query(`delete from auditoria`)).rejects.toThrow(/solo inserción/);
+  });
+  it("historial de cambios es inmutable", async () => {
+    const id = await nuevaSolicitud();
+    await db.query(`insert into historial_cambios (solicitud_id, campo, valor_anterior, valor_nuevo, usuario_id) values ($1,'telefono','1','2',$2)`, [id, ASESOR]);
+    await expect(db.query(`delete from historial_cambios`)).rejects.toThrow(/solo inserción/);
+  });
+});
+
+describe("RLS", () => {
+  it("todas las tablas tienen RLS y ninguna tiene políticas", async () => {
+    const t = await db.query<{ relname: string; relrowsecurity: boolean }>(
+      `select relname, relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and relkind = 'r'`);
+    expect(t.rows.length).toBeGreaterThanOrEqual(8);
+    expect(t.rows.filter((r) => !r.relrowsecurity)).toEqual([]);
+    const p = await db.query(`select * from pg_policies where schemaname = 'public'`);
+    expect(p.rows).toEqual([]);
+  });
+  it("un rol sin privilegios especiales (como 'anon') no ve filas", async () => {
+    await db.exec(`create role anon nologin; grant usage on schema public to anon; grant select on all tables in schema public to anon;`);
+    await db.exec(`set role anon`);
+    const r = await db.query(`select * from solicitud`);
+    await db.exec(`reset role`);
+    expect(r.rows).toEqual([]);
+  });
+});
