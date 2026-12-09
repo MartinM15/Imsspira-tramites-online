@@ -1,0 +1,130 @@
+import Link from "next/link";
+import { aliasedTable, and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { normalizarCurp } from "@imsspira/core";
+import { solicitud, usuarioPanel } from "@imsspira/db";
+import { bd } from "@/lib/bd";
+import { cifradorApp, contextoCampo, deBytes } from "@/lib/cifrado";
+import { ETIQUETA_ESTADO, fechaHora } from "@/lib/etiquetas";
+import { requerirSesion } from "@/lib/sesion";
+import { InterruptorPagado, ValorCopiable } from "./componentes";
+
+export const metadata = { title: "Trámites" };
+const LIMITE = 50;
+
+function descifrar(valor: Buffer, id: string, campo: "curp" | "nss") {
+  try {
+    return cifradorApp().descifrar(deBytes(valor), "datos", contextoCampo(id, campo));
+  } catch {
+    return null; // llave incorrecta o dato alterado: se muestra "—", no se rompe la lista
+  }
+}
+
+export default async function Lista({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sesion = await requerirSesion();
+  const { q = "", estado = "", asesor = "", pagado = "" } = await searchParams;
+  const db = bd();
+
+  const creador = aliasedTable(usuarioPanel, "creador");
+  const modificador = aliasedTable(usuarioPanel, "modificador");
+
+  const condiciones: SQL[] = [];
+  const busqueda = q.trim();
+  if (busqueda) {
+    const posibleCurp = normalizarCurp(busqueda);
+    if (posibleCurp.length === 18) condiciones.push(eq(solicitud.curpHmac, cifradorApp().huellaCurp(posibleCurp)));
+    else {
+      const patron = `%${busqueda.replace(/[\\%_]/g, "\\$&")}%`;
+      condiciones.push(or(ilike(solicitud.folio, patron), ilike(solicitud.nombre, patron))!);
+    }
+  }
+  if (estado in ETIQUETA_ESTADO) condiciones.push(eq(solicitud.estado, estado as (typeof solicitud.estado.enumValues)[number]));
+  if (/^[0-9a-f-]{36}$/.test(asesor)) condiciones.push(eq(solicitud.creadoPor, asesor));
+  if (pagado === "si") condiciones.push(eq(solicitud.pagado, true));
+  if (pagado === "no") condiciones.push(eq(solicitud.pagado, false));
+
+  const [filas, usuarios] = await Promise.all([
+    db.select({
+      id: solicitud.id, folio: solicitud.folio, nombre: solicitud.nombre, curp: solicitud.curpCifrado, nss: solicitud.nssCifrado,
+      estado: solicitud.estado, creadoEn: solicitud.creadoEn, modificadoEn: solicitud.modificadoEn, pagado: solicitud.pagado,
+      creadoPor: creador.nombre, modificadoPor: modificador.nombre,
+    })
+      .from(solicitud)
+      .innerJoin(creador, eq(creador.id, solicitud.creadoPor))
+      .innerJoin(modificador, eq(modificador.id, solicitud.modificadoPor))
+      .where(and(...condiciones))
+      .orderBy(desc(solicitud.creadoEn))
+      .limit(LIMITE + 1),
+    db.select({ id: usuarioPanel.id, nombre: usuarioPanel.nombre }).from(usuarioPanel).orderBy(usuarioPanel.nombre),
+  ]);
+  const hayMas = filas.length > LIMITE;
+  const visibles = filas.slice(0, LIMITE);
+
+  const campo = "rounded border border-gris/50 px-2 py-1 text-sm";
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold">Trámites</h1>
+        <Link href="/admin/nueva" className="rounded bg-verde px-4 py-2 text-lg font-semibold text-white">Nueva solicitud</Link>
+      </div>
+
+      <form className="mt-4 flex flex-wrap items-end gap-3 text-sm" method="get">
+        <label className="flex flex-col font-semibold">Buscar
+          <input name="q" defaultValue={q} placeholder="Folio, nombre o CURP completo" className={`${campo} w-64`} />
+        </label>
+        <label className="flex flex-col font-semibold">Estado
+          <select name="estado" defaultValue={estado} className={campo}>
+            <option value="">Todos</option>
+            {Object.entries(ETIQUETA_ESTADO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col font-semibold">Creado por
+          <select name="asesor" defaultValue={asesor} className={campo}>
+            <option value="">Todos</option>
+            {usuarios.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col font-semibold">Pagado
+          <select name="pagado" defaultValue={pagado} className={campo}>
+            <option value="">Todos</option><option value="si">Sí</option><option value="no">No</option>
+          </select>
+        </label>
+        <button className="rounded bg-azul px-4 py-1.5 font-semibold text-white">Filtrar</button>
+        <Link href="/admin" className="py-1.5 text-gris underline">Limpiar</Link>
+      </form>
+
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[60rem] border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b-2 border-azul">
+              {["Folio", "Cliente", "CURP", "NSS", "Estado", "Creado por", "Modificado por", "Pagado"].map((h) => (
+                <th key={h} className="px-2 py-2 font-semibold">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {visibles.map((f) => {
+              const curp = descifrar(f.curp, f.id, "curp");
+              const nss = descifrar(f.nss, f.id, "nss");
+              return (
+                <tr key={f.id} className="border-b border-gris/30 align-top">
+                  <td className="px-2 py-2 font-mono">{f.folio}</td>
+                  <td className="px-2 py-2">{f.nombre}</td>
+                  <td className="px-2 py-2">{curp ? <ValorCopiable solicitudId={f.id} campo="curp" valor={curp} /> : "—"}</td>
+                  <td className="px-2 py-2">{nss ? <ValorCopiable solicitudId={f.id} campo="nss" valor={nss} /> : "—"}</td>
+                  <td className="px-2 py-2">{ETIQUETA_ESTADO[f.estado] ?? f.estado}</td>
+                  <td className="px-2 py-2">{f.creadoPor}<br /><span className="text-xs text-gris">{fechaHora(f.creadoEn)}</span></td>
+                  <td className="px-2 py-2">{f.modificadoPor}<br /><span className="text-xs text-gris">{fechaHora(f.modificadoEn)}</span></td>
+                  <td className="px-2 py-2"><InterruptorPagado id={f.id} pagado={f.pagado} puedeDesmarcar={sesion.rol === "admin"} /></td>
+                </tr>
+              );
+            })}
+            {visibles.length === 0 && (
+              <tr><td colSpan={8} className="px-2 py-8 text-center text-gris">No hay trámites con esos filtros.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {hayMas && <p className="mt-3 text-sm text-gris">Se muestran los {LIMITE} más recientes. Afina los filtros para ver otros.</p>}
+    </>
+  );
+}

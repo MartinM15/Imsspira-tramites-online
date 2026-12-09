@@ -86,3 +86,15 @@ export function formatoMoneda(centavos: number): string {
   const cc = String(centavos % 100).padStart(2, "0");
   return `$${pesos.toLocaleString("en-US")}.${cc}`;
 }
+
+/**
+ * Convierte texto capturado ("30,000", "$1,234.5", "1234.50") a centavos enteros, sin pasar por flotantes.
+ * Devuelve null si no es un monto válido (negativos, más de 2 decimales, letras).
+ */
+export function textoACentavos(texto: string): number | null {
+  const limpio = texto.trim().replace(/^\$/, "").replace(/,/g, "");
+  const m = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(limpio);
+  if (!m) return null;
+  const centavos = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0") || "0");
+  return Number.isSafeInteger(centavos) ? centavos : null;
+}
