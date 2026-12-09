@@ -5,11 +5,12 @@ import { MENSAJE_CALIDAD } from "@imsspira/core/src/calidad-imagen";
 import { MENSAJE_INE } from "@imsspira/core/src/lectura-ine";
 import { prepararImagen, type ImagenPreparada } from "@/lib/imagen-cliente";
 import { aceptarConsentimiento, confirmarSubidaIne, prepararSubidaIne, verificarIne } from "./acciones";
+import { FormularioDatos, type ValoresDatos } from "./datos";
 
-export type Paso = "consentimiento" | "ine" | "proximos" | "revision" | "pausa";
+export type Paso = "consentimiento" | "ine" | "datos" | "proximos" | "revision" | "pausa";
 
 const ETAPAS = ["Consentimiento", "INE", "Selfie", "Datos", "Revisión", "Honorarios", "Firma"];
-const ETAPA_DE: Record<Paso, number> = { consentimiento: 0, ine: 1, proximos: 2, revision: 1, pausa: 1 };
+const ETAPA_DE: Record<Paso, number> = { consentimiento: 0, ine: 1, datos: 3, proximos: 4, revision: 1, pausa: 1 };
 
 const boton = "min-h-12 w-full rounded-lg px-4 py-3 text-lg font-semibold disabled:opacity-60";
 const botonVerde = `${boton} bg-verde text-white`;
@@ -30,6 +31,7 @@ function Progreso({ actual }: { actual: number }) {
 
 export function Flujo(p: {
   token: string; paso: Paso; nombre: string; textoConsentimiento: string; ineSubida: { frente: boolean; reverso: boolean };
+  datos: ValoresDatos | null;
 }) {
   return (
     <>
@@ -38,7 +40,14 @@ export function Flujo(p: {
       <div className="mt-5">
         {p.paso === "consentimiento" && <Consentimiento token={p.token} nombre={p.nombre} texto={p.textoConsentimiento} />}
         {p.paso === "ine" && <SubidaIne token={p.token} inicial={p.ineSubida} />}
-        {p.paso === "proximos" && <Proximos />}
+        {p.paso === "datos" && (
+          <section>
+            <h1 className="text-2xl font-bold">Tus datos</h1>
+            <p className="mb-4 mt-2 text-sm">Necesitamos un domicilio para notificaciones, un beneficiario y dos referencias.</p>
+            <FormularioDatos token={p.token} inicial={null} />
+          </section>
+        )}
+        {p.paso === "proximos" && <Proximos token={p.token} datos={p.datos} />}
         {p.paso === "revision" && (
           <Aviso titulo="Tu identificación está en revisión">
             Tu asesor revisará tus documentos y te avisará para continuar. No necesitas hacer nada más por ahora.
@@ -226,14 +235,24 @@ function TarjetaIne({ lado, token, yaSubida, alSubir }: { lado: Lado; token: str
   );
 }
 
-function Proximos() {
-  const faltan = ["Selfie con prueba de vida", "Datos adicionales y referencias", "Revisión de tus documentos", "Aceptación de honorarios", "Firma"];
+function Proximos({ token, datos }: { token: string; datos: ValoresDatos | null }) {
+  const [editando, setEditando] = useState(false);
+  const faltan = ["Revisión de tus documentos", "Aceptación de honorarios", "Firma"];
+  if (editando) {
+    return (
+      <section>
+        <h1 className="text-2xl font-bold">Corregir mis datos</h1>
+        <div className="mt-4"><FormularioDatos token={token} inicial={datos} alCancelar={() => setEditando(false)} /></div>
+      </section>
+    );
+  }
   return (
     <section>
-      <h1 className="text-2xl font-bold">✔ Identificación recibida</h1>
-      <p className="mt-2 text-sm">Tu INE coincide con los datos de tu trámite. Los siguientes pasos se están terminando de preparar:</p>
+      <h1 className="text-2xl font-bold">✔ Datos recibidos</h1>
+      <p className="mt-2 text-sm">Ya tenemos tu identificación y tus datos. Los siguientes pasos se están terminando de preparar:</p>
       <ul className="mt-3 list-disc pl-5 text-sm text-gris">{faltan.map((f) => <li key={f}>{f}</li>)}</ul>
       <p className="mt-4 text-sm">Tu asesor te avisará cuando puedas continuar.</p>
+      <button onClick={() => setEditando(true)} className={`${botonLinea} mt-5`}>Corregir mis datos</button>
     </section>
   );
 }

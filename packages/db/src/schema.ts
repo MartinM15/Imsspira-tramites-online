@@ -185,3 +185,26 @@ export const cotejoIne = pgTable("cotejo_ine", {
   proveedor: text("proveedor").notNull(),
   creadoEn: fecha("creado_en").notNull().defaultNow(),
 });
+
+// Datos que captura el firmante tras verificar su identidad (migración 0006)
+export const datosAdicionales = pgTable("datos_adicionales", {
+  solicitudId: uuid("solicitud_id").primaryKey().references(() => solicitud.id),
+  calle: text("calle").notNull(),
+  numExterior: text("num_exterior").notNull(),
+  numInterior: text("num_interior"),
+  colonia: text("colonia").notNull(),
+  codigoPostal: text("codigo_postal").notNull(),
+  municipio: text("municipio").notNull(),
+  entidad: text("entidad").notNull(),
+  beneficiarioNombre: text("beneficiario_nombre").notNull(),
+  beneficiarioParentesco: text("beneficiario_parentesco").notNull(),
+  beneficiarioTelefono: text("beneficiario_telefono"),
+  ref1Nombre: text("ref1_nombre").notNull(),
+  ref1Direccion: text("ref1_direccion").notNull(),
+  ref1Telefono: text("ref1_telefono").notNull(),
+  ref2Nombre: text("ref2_nombre").notNull(),
+  ref2Direccion: text("ref2_direccion").notNull(),
+  ref2Telefono: text("ref2_telefono").notNull(),
+  capturadoEn: fecha("capturado_en").notNull().defaultNow(),
+  actualizadoEn: fecha("actualizado_en").notNull().defaultNow(),
+});

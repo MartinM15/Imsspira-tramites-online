@@ -1,11 +1,12 @@
 import Image from "next/image";
 import { and, eq, isNull } from "drizzle-orm";
 import { esBorrador, type EstadoEnlace } from "@imsspira/core";
-import { verificacionIne } from "@imsspira/db";
+import { datosAdicionales, verificacionIne } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { resolverEnlace } from "@/lib/firmante";
 import { configLegal } from "@/lib/legal";
 import { Flujo, type Paso } from "./flujo";
+import type { ValoresDatos } from "./datos";
 
 export const metadata = { title: "Firma de documentos" };
 export const dynamic = "force-dynamic";
@@ -18,12 +19,13 @@ const MENSAJE: Record<Exclude<EstadoEnlace, "valido"> | "invalido", { titulo: st
   invalido: { titulo: "Este enlace no es válido", texto: "Revisa que lo hayas copiado completo o pide uno nuevo a tu asesor." },
 };
 
-function pasoDe(estado: string): Paso {
+function pasoDe(estado: string, tieneDatos: boolean): Paso {
   if (estado === "creada" || estado === "enviada") return "consentimiento";
   if (estado === "abierta") return "ine";
   if (estado === "revision_manual") return "revision";
   if (estado === "error_datos") return "pausa";
-  return "proximos"; // ine_ok y los estados siguientes: aún sin pantallas
+  if (estado === "ine_ok" || estado === "rostro_ok") return tieneDatos ? "proximos" : "datos";
+  return "proximos"; // estados siguientes: aún sin pantallas
 }
 
 // Solo lectura: abrir el enlace no cambia nada (las vistas previas de WhatsApp también lo piden).
@@ -54,17 +56,29 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
     );
   }
 
-  const ine = await bd().select({ lado: verificacionIne.lado }).from(verificacionIne)
-    .where(and(eq(verificacionIne.solicitudId, e.solicitudId), isNull(verificacionIne.reemplazadaEn)));
+  const db = bd();
+  const [ine, [d]] = await Promise.all([
+    db.select({ lado: verificacionIne.lado }).from(verificacionIne)
+      .where(and(eq(verificacionIne.solicitudId, e.solicitudId), isNull(verificacionIne.reemplazadaEn))),
+    db.select().from(datosAdicionales).where(eq(datosAdicionales.solicitudId, e.solicitudId)),
+  ]);
+  // Los datos son del propio firmante: se le devuelven para que pueda corregirlos.
+  const datos: ValoresDatos | null = d ? {
+    calle: d.calle, numExterior: d.numExterior, numInterior: d.numInterior ?? "", colonia: d.colonia, codigoPostal: d.codigoPostal,
+    municipio: d.municipio, entidad: d.entidad, beneficiarioNombre: d.beneficiarioNombre, beneficiarioParentesco: d.beneficiarioParentesco,
+    beneficiarioTelefono: d.beneficiarioTelefono ?? "", ref1Nombre: d.ref1Nombre, ref1Direccion: d.ref1Direccion, ref1Telefono: d.ref1Telefono,
+    ref2Nombre: d.ref2Nombre, ref2Direccion: d.ref2Direccion, ref2Telefono: d.ref2Telefono,
+  } : null;
 
   return (
     <main className="mx-auto max-w-md p-6">
       {cabecera}
       <Flujo
         token={token}
-        paso={pasoDe(e.estado)}
+        paso={pasoDe(e.estado, d !== undefined)}
         nombre={e.nombre}
         textoConsentimiento={configLegal.aviso_privacidad.texto_consentimiento}
+        datos={datos}
         ineSubida={{ frente: ine.some((i) => i.lado === "frente"), reverso: ine.some((i) => i.lado === "reverso") }}
       />
     </main>

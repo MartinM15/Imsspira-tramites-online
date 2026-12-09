@@ -2,8 +2,10 @@
 import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { and, count, eq, inArray, isNull } from "drizzle-orm";
-import { analizarTextoIne, decidirCotejoIne, hashToken, type MotivoIne, type TextoLeido } from "@imsspira/core";
-import { cotejoIne, consentimiento, solicitud, verificacionIne } from "@imsspira/db";
+import {
+  analizarTextoIne, CAMPOS_DATOS_ADICIONALES, decidirCotejoIne, hashToken, validarDatosAdicionales, type MotivoIne, type TextoLeido,
+} from "@imsspira/core";
+import { cotejoIne, consentimiento, datosAdicionales, solicitud, verificacionIne } from "@imsspira/db";
 import { almacen } from "@/lib/almacen";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { bd } from "@/lib/bd";
@@ -24,6 +26,8 @@ export interface RespuestaFirmante {
   intentosRestantes?: number;
   /** Qué no se pudo leer (para orientar al firmante sin revelar los datos esperados). */
   motivos?: MotivoIne[];
+  /** Errores por campo (formulario de datos adicionales). */
+  errores?: Record<string, string>;
 }
 
 const ENLACE_INVALIDO = "Este enlace ya no es válido. Pide uno nuevo a tu asesor.";
@@ -169,4 +173,36 @@ export async function verificarIne(token: string): Promise<RespuestaFirmante> {
 
   if (resultado === "rechazado") return { ok: true, resultado: "reintento", intentosRestantes: MAX_INTENTOS - intento, motivos: decision.motivos };
   return { ok: true, resultado };
+}
+
+/**
+ * Paso 4: domicilio, beneficiario y dos referencias. Se puede corregir mientras el trámite no avance más allá
+ * de la verificación de identidad. Cada campo se valida en el servidor (la validación del navegador no cuenta).
+ */
+export async function guardarDatosAdicionales(token: string, entrada: Record<string, string>): Promise<RespuestaFirmante> {
+  const e = await enlaceVigente(token);
+  if (!e || (e.estado !== "ine_ok" && e.estado !== "rostro_ok")) return { error: ENLACE_INVALIDO };
+  if (await excedeLimite(claveLimite(token), "firmante_datos", 30, 60)) return { error: DEMASIADOS };
+
+  // Solo los campos esperados, y solo como texto: lo demás se ignora.
+  const limpio: Record<string, string> = {};
+  for (const k of CAMPOS_DATOS_ADICIONALES) limpio[k] = typeof entrada?.[k] === "string" ? entrada[k]!.slice(0, 300) : "";
+
+  const [s] = await bd().select({ telefono: solicitud.telefono }).from(solicitud).where(eq(solicitud.id, e.solicitudId));
+  if (!s) return { error: ENLACE_INVALIDO };
+
+  const { datos, errores } = validarDatosAdicionales(limpio, { telefonoCliente: s.telefono });
+  if (!datos) return { errores, error: "Revisa los campos marcados." };
+
+  const valores = { ...datos, solicitudId: e.solicitudId };
+  await bd().transaction(async (tx) => {
+    const previo = await tx.select({ id: datosAdicionales.solicitudId }).from(datosAdicionales).where(eq(datosAdicionales.solicitudId, e.solicitudId));
+    await tx.insert(datosAdicionales).values(valores)
+      .onConflictDoUpdate({ target: datosAdicionales.solicitudId, set: { ...datos, actualizadoEn: new Date() } });
+    await registrarAuditoria(tx, {
+      usuarioId: null, accion: previo.length ? "datos_adicionales_corregidos" : "datos_adicionales_capturados", solicitudId: e.solicitudId,
+      detalle: { tokenId: e.tokenId }, // sin los datos capturados
+    });
+  });
+  return { ok: true };
 }

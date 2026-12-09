@@ -7,6 +7,7 @@ const sql2 = leer("0002_revocar_api_publica.sql");
 const sql3 = leer("0003_pago.sql");
 const sql4 = leer("0004_cuenta_en_pago.sql");
 const sql5 = leer("0005_firmante_ine.sql");
+const sql6 = leer("0006_datos_adicionales.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -35,6 +36,7 @@ beforeAll(async () => {
   await db.exec(sql3);
   await db.exec(sql4);
   await db.exec(sql5);
+  await db.exec(sql6);
   await db.exec(`insert into usuario_panel (id, nombre, rol) values ('${ASESOR}','Asesor Uno','asesor'),('${ADMIN}','Admin','admin');`);
   const c = await db.query<{ id: string }>(
     `insert into cuenta_pago (banco, clabe, beneficiario) values ('BBVA','012345678901234567','IMSSPIRA') returning id`,
@@ -284,6 +286,44 @@ describe("0005: consentimiento e INE", () => {
     const r = await db.query(`select relname, relrowsecurity from pg_class where relname = any($1)`, [t]);
     expect(r.rows.every((x) => (x as { relrowsecurity: boolean }).relrowsecurity)).toBe(true);
     const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = any($1) and grantee in ('anon','authenticated')`, [t]);
+    expect(g.rows).toEqual([]);
+  });
+});
+
+describe("0006: datos adicionales", () => {
+  const datos = (sol: string, extra = "") =>
+    db.query(
+      `insert into datos_adicionales (solicitud_id, calle, num_exterior, colonia, codigo_postal, municipio, entidad,
+         beneficiario_nombre, beneficiario_parentesco, ref1_nombre, ref1_direccion, ref1_telefono, ref2_nombre, ref2_direccion, ref2_telefono ${extra ? "," + extra.split("=")[0] : ""})
+       values ($1,'Vallarta','1','Americana','44160','Guadalajara','Jalisco','Ana Pérez','Esposa','Juan Ruiz','Hidalgo 45','3323456789','Laura Díaz','México 100','3334567890' ${extra ? "," + extra.split("=")[1] : ""})`,
+      [sol],
+    );
+
+  it("guarda un registro por solicitud", async () => {
+    const sol = await nuevaSolicitud();
+    await datos(sol);
+    await expect(datos(sol)).rejects.toThrow();
+  });
+  it("valida código postal y teléfonos, y que las referencias no repitan teléfono", async () => {
+    const sol = await nuevaSolicitud();
+    await expect(datos(sol, "codigo_postal='4416'")).rejects.toThrow();
+    const sol2 = await nuevaSolicitud();
+    await expect(db.query(
+      `insert into datos_adicionales (solicitud_id, calle, num_exterior, colonia, codigo_postal, municipio, entidad, beneficiario_nombre, beneficiario_parentesco,
+         ref1_nombre, ref1_direccion, ref1_telefono, ref2_nombre, ref2_direccion, ref2_telefono)
+       values ($1,'V','1','A','44160','G','J','Ana P','Esposa','J R','H 45','3323456789','L D','M 100','3323456789')`, [sol2])).rejects.toThrow();
+  });
+  it("se puede corregir hasta que el trámite se firma; después queda bloqueado", async () => {
+    const sol = await nuevaSolicitud();
+    await datos(sol);
+    await db.query(`update datos_adicionales set calle = 'Otra calle' where solicitud_id = $1`, [sol]);
+    await db.query(`update solicitud set estado = 'firmada' where id = $1`, [sol]);
+    await expect(db.query(`update datos_adicionales set calle = 'Cambio tardío' where solicitud_id = $1`, [sol])).rejects.toThrow(/firmado/);
+  });
+  it("tiene RLS y no da permisos a la API pública", async () => {
+    const r = await db.query(`select relrowsecurity from pg_class where relname = 'datos_adicionales'`);
+    expect((r.rows[0] as { relrowsecurity: boolean }).relrowsecurity).toBe(true);
+    const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = 'datos_adicionales' and grantee in ('anon','authenticated')`);
     expect(g.rows).toEqual([]);
   });
 });

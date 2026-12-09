@@ -8,3 +8,4 @@ export * from "./catalogos";
 export * from "./calidad-imagen";
 export * from "./proveedores";
 export * from "./lectura-ine";
+export * from "./datos-adicionales";
