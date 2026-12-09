@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MENSAJE_CALIDAD } from "@imsspira/core/src/calidad-imagen";
+import { MENSAJE_INE } from "@imsspira/core/src/lectura-ine";
 import { prepararImagen, type ImagenPreparada } from "@/lib/imagen-cliente";
 import { aceptarConsentimiento, confirmarSubidaIne, prepararSubidaIne, verificarIne } from "./acciones";
 
@@ -107,7 +108,8 @@ function SubidaIne({ token, inicial }: { token: string; inicial: { frente: boole
     const r = await verificarIne(token);
     if (r.error) { setError(r.error); setVerificando(false); return; }
     if (r.resultado === "reintento") {
-      setAviso(`No pudimos validar tu INE con los datos de tu trámite. Vuelve a tomar las fotos con buena luz y la credencial completa. Te quedan ${r.intentosRestantes} intento(s).`);
+      const que = (r.motivos ?? []).map((m) => MENSAJE_INE[m]).join(" ");
+      setAviso(`${que || "No pudimos validar tu INE."} Vuelve a tomar las fotos con buena luz, sin reflejos y con la credencial completa. Te quedan ${r.intentosRestantes} intento(s).`);
       setSubida({ frente: false, reverso: false });
       setClaveReinicio((k) => k + 1);
       setVerificando(false);

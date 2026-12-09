@@ -1,5 +1,8 @@
 import Link from "next/link";
+import { count, eq } from "drizzle-orm";
 import { esBorrador, valoresPendientes } from "@imsspira/core";
+import { solicitud } from "@imsspira/db";
+import { bd } from "@/lib/bd";
 import { entorno, permitirBorrador } from "@/lib/entorno";
 import { configLegal } from "@/lib/legal";
 import { requerirSesion } from "@/lib/sesion";
@@ -8,11 +11,15 @@ import { cerrarSesion } from "../acciones";
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const sesion = await requerirSesion();
   const borrador = esBorrador(configLegal);
+  const [{ pendientes } = { pendientes: 0 }] = await bd().select({ pendientes: count() }).from(solicitud).where(eq(solicitud.estado, "revision_manual"));
   return (
     <>
       <nav className="-mx-6 -mt-6 mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-gris/30 bg-white px-6 py-3 text-sm font-semibold">
         <Link href="/admin" className="hover:underline">Trámites</Link>
         <Link href="/admin/nueva" className="hover:underline">Nueva solicitud</Link>
+        <Link href="/admin/revision" className="hover:underline">
+          Revisión manual{pendientes > 0 && <span className="ml-1 rounded-full bg-red-700 px-2 py-0.5 text-xs text-white">{pendientes}</span>}
+        </Link>
         {sesion.rol === "admin" && <Link href="/admin/cuentas" className="hover:underline">Cuentas de pago</Link>}
         <form action={cerrarSesion} className="ml-auto flex items-center gap-3 font-normal">
           <span className="text-gris">{sesion.nombre} · {sesion.rol}</span>

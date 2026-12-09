@@ -4,6 +4,16 @@ const config: NextConfig = {
   // @imsspira/core y @imsspira/db se publican como TypeScript fuente dentro del monorepo.
   transpilePackages: ["@imsspira/core", "@imsspira/db"],
   poweredByHeader: false,
+  // OCR local: estos paquetes cargan archivos (wasm, modelo de idioma, worker) que el trazado automático no ve.
+  serverExternalPackages: ["tesseract.js", "sharp"],
+  outputFileTracingIncludes: {
+    "/s/*": [
+      "../../node_modules/tesseract.js/**/*",
+      "../../node_modules/tesseract.js-core/**/*",
+      "../../node_modules/@tesseract.js-data/spa/4.0.0_best_int/**/*",
+      "../../node_modules/@tesseract.js-data/spa/package.json",
+    ],
+  },
   async headers() {
     return [
       {

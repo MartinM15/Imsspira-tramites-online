@@ -9,6 +9,7 @@ import { Flujo, type Paso } from "./flujo";
 
 export const metadata = { title: "Firma de documentos" };
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // las acciones de esta ruta (OCR de la INE) pueden tardar más que el límite por defecto
 
 const MENSAJE: Record<Exclude<EstadoEnlace, "valido"> | "invalido", { titulo: string; texto: string }> = {
   expirado: { titulo: "Este enlace venció", texto: "Por seguridad los enlaces duran 72 horas. Pide a tu asesor que te envíe uno nuevo." },

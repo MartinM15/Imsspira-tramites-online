@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { and, count, eq, inArray, isNull } from "drizzle-orm";
-import { cotejarIne, hashToken, normalizarCurp, similitudNombre } from "@imsspira/core";
+import { analizarTextoIne, decidirCotejoIne, hashToken, type MotivoIne, type TextoLeido } from "@imsspira/core";
 import { cotejoIne, consentimiento, solicitud, verificacionIne } from "@imsspira/db";
 import { almacen } from "@/lib/almacen";
 import { registrarAuditoria } from "@/lib/auditoria";
@@ -22,6 +22,8 @@ export interface RespuestaFirmante {
   ruta?: string;
   resultado?: "aprobado" | "revision_manual" | "reintento";
   intentosRestantes?: number;
+  /** Qué no se pudo leer (para orientar al firmante sin revelar los datos esperados). */
+  motivos?: MotivoIne[];
 }
 
 const ENLACE_INVALIDO = "Este enlace ya no es válido. Pide uno nuevo a tu asesor.";
@@ -123,29 +125,36 @@ export async function verificarIne(token: string): Promise<RespuestaFirmante> {
   const curp = cifradorApp().descifrar(deBytes(s.curp), "datos", contextoCampo(e.solicitudId, "curp"));
   const prellenado = { nombre: s.nombre, curp };
 
+  // 1) Lectura. Si no hay lector o falla, no se bloquea al cliente: una persona lo revisa.
   const proveedor = proveedorOcr(prellenado);
-  let lectura = null;
+  let proveedorUsado = proveedor?.nombre ?? "ninguno";
+  let lectura: TextoLeido | null = null;
   if (proveedor) {
-    const vacio = new Uint8Array();
-    const [a, b] = proveedor.nombre === "simulado"
-      ? [vacio, vacio]
-      : await Promise.all([almacen.descargar("ine", frente.ruta), almacen.descargar("ine", reverso.ruta)]);
-    if (!a || !b) return { error: "No se pudieron leer las imágenes. Vuelve a subirlas." };
-    lectura = await proveedor.leerIne({ frente: a, reverso: b });
+    try {
+      const bytes = proveedor.nombre === "simulado" ? new Uint8Array() : await almacen.descargar("ine", frente.ruta);
+      if (!bytes) return { error: "No se pudo leer la imagen. Vuelve a subirla." };
+      lectura = await proveedor.leerTexto({ frente: bytes });
+    } catch (err) {
+      console.error("OCR falló:", err instanceof Error ? err.message : err);
+      proveedorUsado = `${proveedor.nombre}_error`;
+    }
   }
+
+  // 2) Análisis: ¿se leen el CURP y el nombre capturados? ¿la INE está vigente?
+  const analisis = lectura ? analizarTextoIne(lectura.texto, prellenado) : null;
+  const decision = analisis ? decidirCotejoIne(analisis) : { resultado: "revision_manual" as const, motivos: [] as MotivoIne[] };
 
   const [{ previos } = { previos: 0 }] = await db.select({ previos: count() }).from(cotejoIne).where(eq(cotejoIne.solicitudId, e.solicitudId));
   const intento = previos + 1;
-
-  let resultado = lectura ? cotejarIne(prellenado, lectura) : "revision_manual"; // sin lector real, una persona decide
+  let resultado = decision.resultado;
   if (resultado === "rechazado" && intento >= MAX_INTENTOS) resultado = "revision_manual";
 
   await db.transaction(async (tx) => {
     await tx.insert(cotejoIne).values({
       solicitudId: e.solicitudId, resultado,
-      similitudNombre: lectura ? similitudNombre(prellenado.nombre, lectura.nombre) : null,
-      curpCoincide: lectura ? normalizarCurp(prellenado.curp) === normalizarCurp(lectura.curp) : null,
-      proveedor: proveedor?.nombre ?? "ninguno",
+      similitudNombre: analisis ? Math.round(analisis.nombre.coincidencia * 1000) / 1000 : null,
+      curpCoincide: analisis ? analisis.curp.estado !== "no_encontrada" && (analisis.curp.distancia ?? 9) <= 1 : null,
+      proveedor: proveedorUsado,
     });
     if (resultado === "aprobado" || resultado === "revision_manual") {
       await tx.update(solicitud).set({ estado: resultado === "aprobado" ? "ine_ok" : "revision_manual" })
@@ -153,10 +162,11 @@ export async function verificarIne(token: string): Promise<RespuestaFirmante> {
     }
     await registrarAuditoria(tx, {
       usuarioId: null, accion: "ine_cotejada", solicitudId: e.solicitudId,
-      detalle: { resultado, intento, proveedor: proveedor?.nombre ?? "ninguno" }, // sin nombre ni CURP leídos
+      // Sin el texto leído, el nombre ni el CURP: solo el veredicto y por qué.
+      detalle: { resultado, intento, proveedor: proveedorUsado, motivos: decision.motivos, confianzaOcr: lectura ? Math.round(lectura.confianza * 100) / 100 : null },
     });
   });
 
-  if (resultado === "rechazado") return { ok: true, resultado: "reintento", intentosRestantes: MAX_INTENTOS - intento };
+  if (resultado === "rechazado") return { ok: true, resultado: "reintento", intentosRestantes: MAX_INTENTOS - intento, motivos: decision.motivos };
   return { ok: true, resultado };
 }

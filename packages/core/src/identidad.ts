@@ -52,7 +52,7 @@ export function normalizarNombre(n: string): string {
 }
 
 /** Distancia de Levenshtein, para tolerar errores de OCR. */
-function levenshtein(a: string, b: string): number {
+export function levenshtein(a: string, b: string): number {
   const dp = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)] as number[]);
   for (let j = 0; j <= b.length; j++) dp[0]![j] = j;
   for (let i = 1; i <= a.length; i++) {

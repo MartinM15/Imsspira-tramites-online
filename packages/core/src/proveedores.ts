@@ -1,8 +1,8 @@
 // Interfaces que aíslan lo que puede cambiar de proveedor (spec §8): visión y archivos.
 
-export interface LecturaIne {
-  nombre: string;
-  curp: string;
+export interface TextoLeido {
+  /** Texto completo que el OCR encontró en la imagen (sin interpretar). */
+  texto: string;
   /** 0–1 */
   confianza: number;
 }
@@ -10,7 +10,8 @@ export interface LecturaIne {
 export interface ProveedorOCR {
   /** Identifica quién hizo la lectura; se guarda con cada cotejo. "simulado" solo existe en pruebas. */
   readonly nombre: string;
-  leerIne(imagenes: { frente: Uint8Array; reverso: Uint8Array }): Promise<LecturaIne | null>;
+  /** Lee el texto de la INE. El frente trae nombre, CURP y vigencia; null si no pudo leer nada. */
+  leerTexto(imagenes: { frente: Uint8Array; reverso?: Uint8Array }): Promise<TextoLeido | null>;
 }
 
 export type BucketPrivado = "ine" | "selfies" | "videos" | "documentos";

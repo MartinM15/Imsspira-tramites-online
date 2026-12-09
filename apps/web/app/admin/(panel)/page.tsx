@@ -134,7 +134,10 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
                   <td className="px-2 py-2">{f.nombre}</td>
                   <td className="px-2 py-2">{curp ? <ValorCopiable solicitudId={f.id} campo="curp" valor={curp} /> : "—"}</td>
                   <td className="px-2 py-2">{nss ? <ValorCopiable solicitudId={f.id} campo="nss" valor={nss} /> : "—"}</td>
-                  <td className="px-2 py-2">{ETIQUETA_ESTADO[f.estado] ?? f.estado}</td>
+                  <td className="px-2 py-2">
+                    {ETIQUETA_ESTADO[f.estado] ?? f.estado}
+                    {f.estado === "revision_manual" && <><br /><Link href={`/admin/revision/${f.id}`} className="text-xs font-semibold underline">Revisar INE →</Link></>}
+                  </td>
                   <td className="px-2 py-2">{f.creadoPor}<br /><span className="text-xs text-gris">{fechaHora(f.creadoEn)}</span></td>
                   <td className="px-2 py-2">{f.modificadoPor}<br /><span className="text-xs text-gris">{fechaHora(f.modificadoEn)}</span></td>
                   <td className="px-2 py-2">

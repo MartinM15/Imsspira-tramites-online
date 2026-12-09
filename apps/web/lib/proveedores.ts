@@ -1,30 +1,43 @@
 import "server-only";
-import { normalizarCurp, type LecturaIne, type ProveedorOCR } from "@imsspira/core";
+import type { ProveedorOCR } from "@imsspira/core";
 import { entorno, permitirBorrador } from "./entorno";
+import { ocrTesseract } from "./ocr-tesseract";
+
+/** Texto con la forma del frente de una INE, para el lector simulado. */
+function textoIneSimulado(nombre: string, curp: string, vigencia = 2030) {
+  return `INSTITUTO NACIONAL ELECTORAL CREDENCIAL PARA VOTAR NOMBRE ${nombre}
+DOMICILIO C CALLE FALSA 123 COL CENTRO 44100 GUADALAJARA JAL
+CLAVE DE ELECTOR ABCDEF93011314H100 CURP ${curp} AÑO DE REGISTRO 2012 01 VIGENCIA ${vigencia}`;
+}
 
 /**
- * Lector de INE. Hoy NO hay proveedor real (OCR pendiente, spec §8): sin él, todo cotejo pasa a revisión manual.
- *
- * Para poder probar el flujo completo existe un lector SIMULADO, que solo se activa con VISION_SIMULADA y únicamente
- * en desarrollo o con el interruptor de pruebas. Nunca se activa en producción "real". Valores:
- *   "aprobado" (o "1")  → devuelve exactamente los datos capturados por el asesor
- *   "revision_manual"   → devuelve el nombre con errores
- *   "rechazado"         → devuelve datos distintos
+ * Lector simulado, SOLO para probar el flujo: se activa con VISION_SIMULADA y únicamente en desarrollo o con el
+ * interruptor de pruebas. Devuelve texto (no un veredicto), así que pasa por la misma lógica de análisis que el real.
+ *   "aprobado" (o "1")  → texto con los datos capturados
+ *   "revision_manual"   → CURP con 2 errores de lectura
+ *   "rechazado"         → datos de otra persona
+ */
+function simulado(modo: string, prellenado: { nombre: string; curp: string }): ProveedorOCR {
+  return {
+    nombre: "simulado",
+    leerTexto: async () => {
+      const { nombre, curp } = prellenado;
+      const texto =
+        modo === "revision_manual" ? textoIneSimulado(nombre, curp.slice(0, 14) + "XX" + curp.slice(16))
+        : modo === "rechazado" ? textoIneSimulado("ROJAS HERNANDEZ ELENA", "ROHE850214MDFDRR09")
+        : textoIneSimulado(nombre, curp);
+      return { texto, confianza: 1 };
+    },
+  };
+}
+
+/**
+ * Elige el lector. Orden: simulado (si está habilitado) → Tesseract → ninguno (todo pasa a revisión manual).
+ * OCR_PROVEEDOR=ninguno apaga el OCR real sin tocar código.
  */
 export function proveedorOcr(prellenado: { nombre: string; curp: string }): ProveedorOCR | null {
   const modo = process.env.VISION_SIMULADA;
-  const permitido = entorno() === "desarrollo" || permitirBorrador();
-  if (!modo || !permitido) return null;
-
-  const lectura = (): LecturaIne => {
-    switch (modo) {
-      case "revision_manual":
-        return { nombre: prellenado.nombre.replace(/[aeiou]/gi, "").slice(0, 14), curp: normalizarCurp(prellenado.curp), confianza: 0.5 };
-      case "rechazado":
-        return { nombre: "PERSONA DISTINTA DE PRUEBA", curp: "XEXX010101HNEXXXA4", confianza: 0.9 };
-      default:
-        return { nombre: prellenado.nombre, curp: normalizarCurp(prellenado.curp), confianza: 1 };
-    }
-  };
-  return { nombre: "simulado", leerIne: async () => lectura() };
+  if (modo && (entorno() === "desarrollo" || permitirBorrador())) return simulado(modo, prellenado);
+  if (process.env.OCR_PROVEEDOR === "ninguno") return null;
+  return ocrTesseract;
 }

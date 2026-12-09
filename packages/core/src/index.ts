@@ -7,3 +7,4 @@ export * from "./cifrado";
 export * from "./catalogos";
 export * from "./calidad-imagen";
 export * from "./proveedores";
+export * from "./lectura-ine";
