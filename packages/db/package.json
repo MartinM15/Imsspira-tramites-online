@@ -3,6 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "test": "vitest run" },
-  "devDependencies": { "@electric-sql/pglite": "^0.2.12", "@types/node": "^22.0.0", "vitest": "^2.1.0" }
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.12",
+    "@types/node": "^22.0.0",
+    "vitest": "^2.1.0",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^4.3.0"
+  },
+  "main": "src/index.ts"
 }

@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+/* Tokens de marca: espejo de packages/core/src/marca.ts (única fuente). Si cambian allá, cambian aquí. */
+@theme {
+  --color-azul: #0F1B4C;
+  --color-verde: #518F22;
+  --color-gris: #858585;
+  --font-sans: var(--font-source-sans), system-ui, sans-serif;
+}
+
+body {
+  @apply bg-white text-azul antialiased;
+}

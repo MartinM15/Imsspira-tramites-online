@@ -5,6 +5,6 @@
   "workspaces": ["packages/*", "apps/*"],
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspace @imsspira/core"
+    "typecheck": "npm run typecheck --workspaces --if-present"
   }
 }

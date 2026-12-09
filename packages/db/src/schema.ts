@@ -1,0 +1,124 @@
+// Espejo en Drizzle de supabase/migrations. La migración SQL es la fuente de verdad;
+// si cambia una, cambia la otra en el mismo cambio.
+import { sql } from "drizzle-orm";
+import {
+  bigint, boolean, customType, index, jsonb, pgEnum, pgSequence, pgTable, text, timestamp, uuid, uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+const fecha = (nombre: string) => timestamp(nombre, { withTimezone: true, mode: "date" });
+
+export const rolPanel = pgEnum("rol_panel", ["admin", "asesor"]);
+export const estadoSolicitud = pgEnum("estado_solicitud", [
+  "creada", "enviada", "abierta", "ine_ok", "rostro_ok", "datos_confirmados",
+  "honorarios_aceptados", "firmada", "revision_manual", "error_datos", "expirada", "cancelada",
+]);
+
+export const folioSeq = pgSequence("folio_seq", { startWith: 1 });
+
+export const usuarioPanel = pgTable("usuario_panel", {
+  id: uuid("id").primaryKey(), // = auth.users.id
+  nombre: text("nombre").notNull(),
+  rol: rolPanel("rol").notNull().default("asesor"),
+  activo: boolean("activo").notNull().default(true),
+  creadoEn: fecha("creado_en").notNull().defaultNow(),
+});
+
+export const cuentaPago = pgTable("cuenta_pago", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  banco: text("banco").notNull(),
+  clabe: text("clabe").notNull(),
+  beneficiario: text("beneficiario").notNull(),
+  activa: boolean("activa").notNull().default(true),
+  creadoEn: fecha("creado_en").notNull().defaultNow(),
+});
+
+export const solicitud = pgTable(
+  "solicitud",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    folio: text("folio").notNull().unique().default(sql`'IMS-' || lpad(nextval('folio_seq')::text, 6, '0')`),
+    nombre: text("nombre").notNull(),
+    telefono: text("telefono").notNull(),
+    curpCifrado: bytea("curp_cifrado").notNull(),
+    curpHmac: text("curp_hmac").notNull(),
+    nssCifrado: bytea("nss_cifrado").notNull(),
+    afore: text("afore").notNull(),
+    saldoCentavos: bigint("saldo_centavos", { mode: "number" }).notNull(),
+    honorariosCentavos: bigint("honorarios_centavos", { mode: "number" }).notNull(),
+    honorariosMotivoCambio: text("honorarios_motivo_cambio"),
+    cuentaPagoId: uuid("cuenta_pago_id").notNull().references(() => cuentaPago.id),
+    configLegalVersion: text("config_legal_version").notNull(),
+    estado: estadoSolicitud("estado").notNull().default("creada"),
+    creadoPor: uuid("creado_por").notNull().references(() => usuarioPanel.id),
+    creadoEn: fecha("creado_en").notNull().defaultNow(),
+    modificadoPor: uuid("modificado_por").notNull().references(() => usuarioPanel.id),
+    modificadoEn: fecha("modificado_en").notNull().defaultNow(),
+    pagado: boolean("pagado").notNull().default(false),
+    pagadoMarcadoPor: uuid("pagado_marcado_por").references(() => usuarioPanel.id),
+    pagadoEn: fecha("pagado_en"),
+    notas: text("notas"),
+  },
+  (t) => [index().on(t.curpHmac), index().on(t.estado), index().on(t.creadoPor)],
+);
+
+export const secretoCliente = pgTable("secreto_cliente", {
+  solicitudId: uuid("solicitud_id").primaryKey().references(() => solicitud.id),
+  aforePasswordCifrado: bytea("afore_password_cifrado"),
+  actualizadoPor: uuid("actualizado_por").references(() => usuarioPanel.id),
+  actualizadoEn: fecha("actualizado_en").notNull().defaultNow(),
+  eliminarDespuesDe: fecha("eliminar_despues_de"),
+});
+
+export const tokenEnlace = pgTable(
+  "token_enlace",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+    tokenHash: text("token_hash").notNull().unique(),
+    creadoPor: uuid("creado_por").notNull().references(() => usuarioPanel.id),
+    creadoEn: fecha("creado_en").notNull().defaultNow(),
+    expiraEn: fecha("expira_en").notNull(),
+    usadoEn: fecha("usado_en"),
+    canceladoEn: fecha("cancelado_en"),
+    canceladoPor: uuid("cancelado_por").references(() => usuarioPanel.id),
+    enviadoEn: fecha("enviado_en"),
+    enviadoPor: uuid("enviado_por").references(() => usuarioPanel.id),
+  },
+  (t) => [
+    uniqueIndex("un_enlace_activo").on(t.solicitudId).where(sql`${t.usadoEn} is null and ${t.canceladoEn} is null`),
+  ],
+);
+
+export const historialCambios = pgTable("historial_cambios", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+  campo: text("campo").notNull(),
+  valorAnterior: text("valor_anterior"),
+  valorNuevo: text("valor_nuevo"),
+  usuarioId: uuid("usuario_id").references(() => usuarioPanel.id),
+  creadoEn: fecha("creado_en").notNull().defaultNow(),
+});
+
+export const intentoAcceso = pgTable(
+  "intento_acceso",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    clave: text("clave").notNull(),
+    tipo: text("tipo").notNull(),
+    creadoEn: fecha("creado_en").notNull().defaultNow(),
+  },
+  (t) => [index().on(t.clave, t.creadoEn)],
+);
+
+// Solo inserción: hash y hash_previo los calcula el trigger de la BD.
+export const auditoria = pgTable("auditoria", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  creadoEn: fecha("creado_en").notNull().defaultNow(),
+  usuarioId: uuid("usuario_id"),
+  accion: text("accion").notNull(),
+  solicitudId: uuid("solicitud_id"),
+  detalle: jsonb("detalle").notNull().default({}),
+  hashPrevio: text("hash_previo"),
+  hash: text("hash").notNull().default(""),
+});

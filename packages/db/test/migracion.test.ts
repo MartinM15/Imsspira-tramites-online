@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-const sql = readFileSync(new URL("../../../supabase/migrations/0001_inicial.sql", import.meta.url), "utf8");
+const leer = (n: string) => readFileSync(new URL(`../../../supabase/migrations/${n}`, import.meta.url), "utf8");
+const sql = leer("0001_inicial.sql");
+const sql2 = leer("0002_revocar_api_publica.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -21,8 +23,12 @@ async function nuevaSolicitud(extra = "") {
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(`create schema auth; create table auth.users (id uuid primary key);`);
+  // Simula Supabase: los roles públicos reciben permisos por defecto sobre lo que se cree en public
+  await db.exec(`create role anon; create role authenticated;
+    alter default privileges in schema public grant all on tables to anon, authenticated;`);
   await db.exec(`insert into auth.users values ('${ASESOR}'),('${ADMIN}');`);
   await db.exec(sql);
+  await db.exec(sql2);
   await db.exec(`insert into usuario_panel (id, nombre, rol) values ('${ASESOR}','Asesor Uno','asesor'),('${ADMIN}','Admin','admin');`);
   const c = await db.query<{ id: string }>(
     `insert into cuenta_pago (banco, clabe, beneficiario) values ('BBVA','012345678901234567','IMSSPIRA') returning id`,
@@ -116,11 +122,32 @@ describe("RLS", () => {
     const p = await db.query(`select * from pg_policies where schemaname = 'public'`);
     expect(p.rows).toEqual([]);
   });
-  it("un rol sin privilegios especiales (como 'anon') no ve filas", async () => {
-    await db.exec(`create role anon nologin; grant usage on schema public to anon; grant select on all tables in schema public to anon;`);
+  it("aun si se otorgaran permisos por error, 'anon' no ve filas (RLS sin políticas)", async () => {
+    await db.exec(`grant usage on schema public to anon; grant select on all tables in schema public to anon;`);
     await db.exec(`set role anon`);
     const r = await db.query(`select * from solicitud`);
     await db.exec(`reset role`);
+    await db.exec(`revoke all on all tables in schema public from anon`);
     expect(r.rows).toEqual([]);
+  });
+});
+
+describe("0002: API pública sin permisos", () => {
+  it("anon y authenticated no tienen permisos sobre ninguna tabla de public", async () => {
+    const r = await db.query(
+      `select grantee, table_name from information_schema.role_table_grants
+       where table_schema='public' and grantee in ('anon','authenticated')`,
+    );
+    expect(r.rows).toEqual([]);
+  });
+
+  it("las tablas futuras tampoco se otorgan a los roles públicos", async () => {
+    await db.exec(`create table prueba_futura (id int)`);
+    const r = await db.query(
+      `select 1 from information_schema.role_table_grants
+       where table_name='prueba_futura' and grantee in ('anon','authenticated')`,
+    );
+    expect(r.rows).toEqual([]);
+    await db.exec(`drop table prueba_futura`);
   });
 });
