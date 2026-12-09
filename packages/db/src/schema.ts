@@ -2,7 +2,7 @@
 // si cambia una, cambia la otra en el mismo cambio.
 import { sql } from "drizzle-orm";
 import {
-  bigint, boolean, customType, index, jsonb, pgEnum, pgSequence, pgTable, text, timestamp, uuid, uniqueIndex,
+  bigint, boolean, customType, date, index, jsonb, pgEnum, pgSequence, pgTable, text, timestamp, uuid, uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
@@ -47,7 +47,7 @@ export const solicitud = pgTable(
     saldoCentavos: bigint("saldo_centavos", { mode: "number" }).notNull(),
     honorariosCentavos: bigint("honorarios_centavos", { mode: "number" }).notNull(),
     honorariosMotivoCambio: text("honorarios_motivo_cambio"),
-    cuentaPagoId: uuid("cuenta_pago_id").notNull().references(() => cuentaPago.id),
+    cuentaPagoId: uuid("cuenta_pago_id").references(() => cuentaPago.id), // legado: ya no se elige al crear (ver pago.cuentaPagoId)
     configLegalVersion: text("config_legal_version").notNull(),
     estado: estadoSolicitud("estado").notNull().default("creada"),
     creadoPor: uuid("creado_por").notNull().references(() => usuarioPanel.id),
@@ -122,3 +122,24 @@ export const auditoria = pgTable("auditoria", {
   hashPrevio: text("hash_previo"),
   hash: text("hash").notNull().default(""),
 });
+
+// Pagos de honorarios: no se editan ni se borran, solo se anulan (migración 0003).
+export const pago = pgTable(
+  "pago",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+    fechaPago: date("fecha_pago", { mode: "string" }).notNull(), // YYYY-MM-DD
+    montoCentavos: bigint("monto_centavos", { mode: "number" }).notNull(),
+    cuentaPagoId: uuid("cuenta_pago_id").notNull().references(() => cuentaPago.id), // cuenta del catálogo donde entró el dinero
+    registradoPor: uuid("registrado_por").notNull().references(() => usuarioPanel.id),
+    registradoEn: fecha("registrado_en").notNull().defaultNow(),
+    anuladoEn: fecha("anulado_en"),
+    anuladoPor: uuid("anulado_por").references(() => usuarioPanel.id),
+    motivoAnulacion: text("motivo_anulacion"),
+  },
+  (t) => [
+    uniqueIndex("un_pago_vigente").on(t.solicitudId).where(sql`${t.anuladoEn} is null`),
+    index().on(t.solicitudId),
+  ],
+);

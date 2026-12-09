@@ -43,23 +43,33 @@ describe("configuración legal y honorarios", () => {
   const cfg = cargarConfigLegal(json);
   it("el JSON actual es válido y es borrador", () => {
     expect(esBorrador(cfg)).toBe(true);
-    expect(valoresPendientes(cfg)).toEqual([
-      "interes_moratorio.tasa_porcentaje",
-      "interes_moratorio.tope_porcentaje_anual",
-      "penalizacion_cancelacion.valor",
-    ]);
+    expect(valoresPendientes(cfg)).toEqual(["interes_moratorio.tope_porcentaje_anual"]);
   });
   it("bloquea enlaces en producción mientras sea borrador", () => {
     expect(puedeGenerarEnlaces(cfg, "produccion")).toBe(false);
     expect(puedeGenerarEnlaces(cfg, "desarrollo")).toBe(true);
   });
+  it("el interruptor de pruebas permite enlaces en producción sin quitar el estado de borrador", () => {
+    expect(puedeGenerarEnlaces(cfg, "produccion", { permitirBorrador: true })).toBe(true);
+    expect(puedeGenerarEnlaces(cfg, "produccion", { permitirBorrador: false })).toBe(false);
+    expect(esBorrador(cfg)).toBe(true); // el documento sigue siendo borrador
+  });
   it("deja de ser borrador cuando el abogado completa todo", () => {
     const listo = structuredClone(cfg);
     listo.revisado_por_abogado = true;
-    listo.interes_moratorio.tasa_porcentaje = 3;
     listo.interes_moratorio.tope_porcentaje_anual = 36;
-    listo.penalizacion_cancelacion.valor = 20;
     expect(puedeGenerarEnlaces(listo, "produccion")).toBe(true);
+  });
+  it("carga los valores definidos por el negocio (9-dic-2026)", () => {
+    expect(cfg.interes_moratorio).toMatchObject({ aplica: true, tasa_porcentaje: 10, periodicidad: "diaria" });
+    expect(cfg.penalizacion_cancelacion).toEqual({ aplica: true, tipo: "monto_fijo", valor: 1500 });
+    expect(cfg.garantia_cobro.usa_pagare).toBe(true);
+    expect(cfg.garantia_cobro.texto_ejecucion).toMatch(/pagaré/);
+  });
+  it("si se usa pagaré, el texto es obligatorio para dejar de ser borrador", () => {
+    const sin = structuredClone(cfg);
+    sin.garantia_cobro.texto_ejecucion = null;
+    expect(valoresPendientes(sin)).toContain("garantia_cobro.texto_ejecucion");
   });
   it.each([
     [0, 4000], [9_999_99, 4000], [10_000_00, 5000], [14_999_99, 5000],
@@ -155,5 +165,18 @@ describe("marca", () => {
     expect(contraste(marca.blanco, marca.azul)).toBeGreaterThan(14);
     expect(contraste(marca.blanco, marca.verde)).toBeLessThan(4.5);
     expect(contraste(marca.blanco, marca.gris)).toBeLessThan(4.5);
+  });
+});
+
+describe("cuenta de depósito en el contrato", () => {
+  it("el texto sale del JSON y no incluye datos bancarios", () => {
+    const cfg = cargarConfigLegal(json);
+    expect(cfg.pago_honorarios.cuenta_deposito.texto).toMatch(/cuenta que IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S\.A\. DE C\.V\. proporcione a su nombre/);
+    expect(cfg.pago_honorarios.cuenta_deposito.texto).not.toMatch(/\d{10,}|CLABE|BBVA/i);
+  });
+  it("es obligatorio", () => {
+    const sin = structuredClone(json);
+    delete sin.pago_honorarios.cuenta_deposito;
+    expect(() => cargarConfigLegal(sin)).toThrow();
   });
 });

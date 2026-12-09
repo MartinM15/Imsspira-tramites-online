@@ -12,6 +12,9 @@ Para retomar el trabajo en otra herramienta (por ejemplo Claude Code en VS Code)
 - Supabase conectado (región us-west-2). Migraciones 0001 y 0002 aplicadas (0002 quita permisos a `anon`/`authenticated`). Buckets privados: `ine`, `selfies`, `videos`, `documentos`.
 - `packages/db`: esquema Drizzle (`src/schema.ts`, espejo de la migración), cliente de servidor y scripts en `scripts/` (`migrar`, `inspeccionar`, `verificar-seguridad`, `crear-buckets`). Se corren con `node --env-file=apps/web/.env.local packages/db/scripts/<script>.mjs`.
 - Acceso al panel funcionando (probado 9-dic-2026): Supabase Auth con correo y contraseña, MFA TOTP obligatorio (aal2), rol verificado en servidor (`apps/web/lib/sesion.ts`), `proxy.ts` solo como comprobación rápida. Usuarios nuevos: `packages/db/scripts/crear-usuario.mjs`.
+- Panel (9-dic-2026): cuentas de pago (admin), nueva solicitud (cifrado, honorarios por tabla, motivo si se cambian), lista con filtros y copiar CURP/NSS con registro.
+- Pago: tabla `pago` (migraciones 0003 y 0004). "Confirmar pago" pide fecha, monto y la cuenta del catálogo donde entró el dinero; quien registra es el usuario en sesión. Las cuentas son de uso interno: el contrato no las muestra, solo dice que se deposita "a la cuenta que IMSSPIRA proporcione a su nombre" (`pago_honorarios.cuenta_deposito` en el JSON legal). Un pago no se edita ni se borra: el admin lo anula con motivo.
+- Enlace del firmante: generar/regenerar (72 h, un solo uso, solo se guarda el hash), honorarios bloqueados al generarlo, botón de WhatsApp que registra el envío. `/s/[token]` valida el enlace pero aún no tiene el flujo de firma. Requiere `APP_URL`.
 
 ## Decisiones vigentes
 - Vercel Pro (app) + Supabase Pro (Postgres, Auth con MFA, Storage privado). Cuentas actuales: planes gratuitos; subir a Pro antes de producción.
@@ -30,6 +33,7 @@ Para retomar el trabajo en otra herramienta (por ejemplo Claude Code en VS Code)
 
 ## Abierto
 - Región de Supabase (hoy us-west-2) y de funciones de Vercel; confirmar con abogado la ubicación de datos. Desactivar la Data API en Supabase antes de producción.
-- Valores legales en `null` (interés, penalización, pagaré): los define el abogado; hasta entonces el sistema bloquea enlaces en producción.
+- Abogado: validar el texto de depósito sin cuenta explícita en el contrato (`cuenta_deposito`) y la leyenda de aceptación (§7).
+- Valores legales cargados el 9-dic-2026 por decisión del negocio (interés 10% diario, penalización $1,500 fija, pagaré con firma digital); falta el **tope anual del interés** y la revisión del abogado (`revisado_por_abogado: false`). Hasta entonces el sistema bloquea enlaces en producción. Falta además construir el documento del pagaré.
 - Fuentes de marca: Myriad Pro / Revans (licencia) o Source Sans 3.
 - Subir el repo a GitHub (privado) y conectar con Vercel.

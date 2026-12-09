@@ -4,6 +4,8 @@ import { PGlite } from "@electric-sql/pglite";
 const leer = (n: string) => readFileSync(new URL(`../../../supabase/migrations/${n}`, import.meta.url), "utf8");
 const sql = leer("0001_inicial.sql");
 const sql2 = leer("0002_revocar_api_publica.sql");
+const sql3 = leer("0003_pago.sql");
+const sql4 = leer("0004_cuenta_en_pago.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -29,6 +31,8 @@ beforeAll(async () => {
   await db.exec(`insert into auth.users values ('${ASESOR}'),('${ADMIN}');`);
   await db.exec(sql);
   await db.exec(sql2);
+  await db.exec(sql3);
+  await db.exec(sql4);
   await db.exec(`insert into usuario_panel (id, nombre, rol) values ('${ASESOR}','Asesor Uno','asesor'),('${ADMIN}','Admin','admin');`);
   const c = await db.query<{ id: string }>(
     `insert into cuenta_pago (banco, clabe, beneficiario) values ('BBVA','012345678901234567','IMSSPIRA') returning id`,
@@ -149,5 +153,79 @@ describe("0002: API pública sin permisos", () => {
     );
     expect(r.rows).toEqual([]);
     await db.exec(`drop table prueba_futura`);
+  });
+});
+
+describe("0003: pagos", () => {
+  const pagar = (sol: string, extra = "") =>
+    db.query(
+      `insert into pago (solicitud_id, fecha_pago, monto_centavos, registrado_por, cuenta_pago_id ${extra ? "," + extra.split("=")[0] : ""})
+       values ($1, '2026-12-09', 900000, $2, $3 ${extra ? "," + extra.split("=")[1] : ""}) returning id`,
+      [sol, ASESOR, cuenta],
+    );
+
+  it("registra un pago y no permite un segundo vigente", async () => {
+    const sol = await nuevaSolicitud();
+    await pagar(sol);
+    await expect(pagar(sol)).rejects.toThrow(/un_pago_vigente|duplicate/i);
+  });
+
+  it("exige monto positivo", async () => {
+    const sol = await nuevaSolicitud();
+    await expect(db.query(`insert into pago (solicitud_id, fecha_pago, monto_centavos, registrado_por, cuenta_pago_id) values ($1,'2026-12-09',0,$2,$3)`, [sol, ASESOR, cuenta])).rejects.toThrow();
+  });
+
+  it("no se edita ni se borra", async () => {
+    const sol = await nuevaSolicitud();
+    const { rows } = await pagar(sol);
+    const id = (rows[0] as { id: string }).id;
+    await expect(db.query(`update pago set monto_centavos = 1 where id = $1`, [id])).rejects.toThrow(/no se edita/);
+    await expect(db.query(`delete from pago where id = $1`, [id])).rejects.toThrow(/solo inserción/);
+  });
+
+  it("se anula con motivo y responsable, y luego permite registrar otro", async () => {
+    const sol = await nuevaSolicitud();
+    const { rows } = await pagar(sol);
+    const id = (rows[0] as { id: string }).id;
+    await expect(db.query(`update pago set anulado_en = now() where id = $1`, [id])).rejects.toThrow(); // sin responsable ni motivo
+    await expect(db.query(`update pago set anulado_en = now(), anulado_por = $2, motivo_anulacion = 'x' where id = $1`, [id, ADMIN])).rejects.toThrow(); // motivo corto
+    await db.query(`update pago set anulado_en = now(), anulado_por = $2, motivo_anulacion = 'Pago no recibido' where id = $1`, [id, ADMIN]);
+    await expect(db.query(`update pago set motivo_anulacion = 'otro motivo' where id = $1`, [id])).rejects.toThrow(/anulado/); // ya anulado
+    await pagar(sol); // ahora sí
+  });
+
+  it("la tabla nueva queda con RLS y sin permisos para la API pública", async () => {
+    const r = await db.query(`select relrowsecurity from pg_class where relname = 'pago'`);
+    expect((r.rows[0] as { relrowsecurity: boolean }).relrowsecurity).toBe(true);
+    const g = await db.query(`select 1 from information_schema.role_table_grants where table_name='pago' and grantee in ('anon','authenticated')`);
+    expect(g.rows).toEqual([]);
+  });
+});
+
+describe("0004: la cuenta se registra en el pago", () => {
+  it("una solicitud se crea sin cuenta de depósito", async () => {
+    const r = await db.query(
+      `insert into solicitud (nombre, telefono, curp_cifrado, curp_hmac, nss_cifrado, afore, saldo_centavos, honorarios_centavos, config_legal_version, creado_por, modificado_por)
+       values ('Sin Cuenta','3312345678','\\x01','h2','\\x02','SURA',3000000,900000,'v1',$1,$1) returning cuenta_pago_id`,
+      [ASESOR],
+    );
+    expect((r.rows[0] as { cuenta_pago_id: string | null }).cuenta_pago_id).toBeNull();
+  });
+
+  it("un pago exige cuenta", async () => {
+    const sol = await nuevaSolicitud();
+    await expect(
+      db.query(`insert into pago (solicitud_id, fecha_pago, monto_centavos, registrado_por) values ($1,'2026-12-09',900000,$2)`, [sol, ASESOR]),
+    ).rejects.toThrow(/cuenta_pago_id|null/i);
+  });
+
+  it("la cuenta de un pago no se cambia", async () => {
+    const sol = await nuevaSolicitud();
+    const otra = (await db.query<{ id: string }>(`insert into cuenta_pago (banco, clabe, beneficiario) values ('Banorte','072345678901234567','IMSSPIRA') returning id`)).rows[0]!.id;
+    const { rows } = await db.query(
+      `insert into pago (solicitud_id, fecha_pago, monto_centavos, registrado_por, cuenta_pago_id) values ($1,'2026-12-09',900000,$2,$3) returning id`,
+      [sol, ASESOR, cuenta],
+    );
+    await expect(db.query(`update pago set cuenta_pago_id = $2 where id = $1`, [(rows[0] as { id: string }).id, otra])).rejects.toThrow(/no se edita/);
   });
 });

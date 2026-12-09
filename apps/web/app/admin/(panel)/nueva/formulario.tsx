@@ -5,11 +5,10 @@ import { crearSolicitud, type EstadoFormulario } from "../acciones";
 
 interface Props {
   afores: string[];
-  cuentas: { id: string; banco: string; clabe: string; beneficiario: string }[];
   tabla: string[];
 }
 
-export function FormularioSolicitud({ afores, cuentas, tabla }: Props) {
+export function FormularioSolicitud({ afores, tabla }: Props) {
   const [e, accion, enviando] = useActionState<EstadoFormulario, FormData>(crearSolicitud, {});
   const [cambiar, setCambiar] = useState(false);
   const v = e.valores ?? {};
@@ -68,13 +67,6 @@ export function FormularioSolicitud({ afores, cuentas, tabla }: Props) {
         )}
         <p className="mt-2 text-xs text-gris">Al generar el enlace los honorarios quedan bloqueados.</p>
       </fieldset>
-
-      <label className="text-sm font-semibold">Cuenta de pago
-        <select name="cuentaPagoId" defaultValue={e.ok ? "" : v.cuentaPagoId ?? ""} required className={campo}>
-          <option value="" disabled>Elige…</option>
-          {cuentas.map((c) => <option key={c.id} value={c.id}>{c.banco} · {c.clabe.slice(-4).padStart(c.clabe.length, "•")} · {c.beneficiario}</option>)}
-        </select>{err("cuentaPagoId")}
-      </label>
 
       <label className="text-sm font-semibold">Contraseña de AFORE <span className="font-normal text-gris">(opcional)</span>
         <input name="contrasenaAfore" type="password" autoComplete="new-password" className={campo} />{err("contrasenaAfore")}

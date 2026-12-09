@@ -1,15 +1,17 @@
 "use server";
 import { randomUUID } from "node:crypto";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
-  AFORES, curpValida, honorariosParaSaldo, normalizarCurp, nssValido, textoACentavos, clabeValida,
+  AFORES, clabeValida, curpValida, enlaceWhatsApp, expiraEn, generarToken, hashToken, honorariosParaSaldo,
+  esBorrador, normalizarCurp, nssValido, puedeGenerarEnlaces, textoACentavos,
 } from "@imsspira/core";
-import { cuentaPago, historialCambios, secretoCliente, solicitud } from "@imsspira/db";
+import { cuentaPago, historialCambios, pago, secretoCliente, solicitud, tokenEnlace } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { aBytes, contextoCampo, cifradorApp } from "@/lib/cifrado";
+import { entorno, fechaMx, permitirBorrador, urlBase } from "@/lib/entorno";
 import { configLegal } from "@/lib/legal";
 import { requerirSesion } from "@/lib/sesion";
 
@@ -58,7 +60,7 @@ export async function crearSolicitud(_: EstadoFormulario, datos: FormData): Prom
   const sesion = await requerirSesion();
   const valores = {
     nombre: texto(datos, "nombre"), telefono: texto(datos, "telefono"), curp: texto(datos, "curp"), nss: texto(datos, "nss"),
-    afore: texto(datos, "afore"), saldo: texto(datos, "saldo"), cuentaPagoId: texto(datos, "cuentaPagoId"),
+    afore: texto(datos, "afore"), saldo: texto(datos, "saldo"),
     cambiarHonorarios: datos.get("cambiarHonorarios") ? "1" : "", honorarios: texto(datos, "honorarios"), motivo: texto(datos, "motivo"),
   };
   const contrasenaAfore = String(datos.get("contrasenaAfore") ?? ""); // sin trim: es una contraseña
@@ -81,7 +83,6 @@ export async function crearSolicitud(_: EstadoFormulario, datos: FormData): Prom
   const saldo = textoACentavos(valores.saldo);
   if (saldo === null || saldo <= 0) errores.saldo = "Monto inválido. Ejemplo: 45,000.00";
 
-  if (!z.string().uuid().safeParse(valores.cuentaPagoId).success) errores.cuentaPagoId = "Elige la cuenta de pago.";
   if (contrasenaAfore.length > 200) errores.contrasenaAfore = "Demasiado larga.";
 
   // Honorarios: la tabla del JSON legal propone; cambiarlos exige motivo (spec §6).
@@ -106,10 +107,6 @@ export async function crearSolicitud(_: EstadoFormulario, datos: FormData): Prom
   const cifrador = cifradorApp();
   const curpHmac = cifrador.huellaCurp(curp);
 
-  const [cuenta] = await db.select({ id: cuentaPago.id }).from(cuentaPago)
-    .where(and(eq(cuentaPago.id, valores.cuentaPagoId), eq(cuentaPago.activa, true))).limit(1);
-  if (!cuenta) return { errores: { cuentaPagoId: "Esa cuenta ya no está activa." }, valores };
-
   const [duplicada] = await db.select({ folio: solicitud.folio }).from(solicitud)
     .where(and(eq(solicitud.curpHmac, curpHmac), notInArray(solicitud.estado, ["cancelada", "expirada"]))).limit(1);
   if (duplicada) return { errores: { curp: `Ya existe un trámite activo con este CURP (${duplicada.folio}).` }, valores };
@@ -128,7 +125,6 @@ export async function crearSolicitud(_: EstadoFormulario, datos: FormData): Prom
       saldoCentavos: saldo!,
       honorariosCentavos: honorarios,
       honorariosMotivoCambio: motivo,
-      cuentaPagoId: cuenta.id,
       configLegalVersion: configLegal.version,
       creadoPor: sesion.id,
       modificadoPor: sesion.id,
@@ -155,32 +151,142 @@ export async function crearSolicitud(_: EstadoFormulario, datos: FormData): Prom
 
 /* ───────────── Acciones sobre la lista ───────────── */
 
-/** Marcar: cualquier usuario del panel. Desmarcar: solo admin (spec §3). */
-export async function alternarPagado(solicitudId: string, nuevo: boolean): Promise<{ error?: string }> {
+export interface ResultadoSimple { error?: string; ok?: boolean }
+
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+function fechaValida(f: string) {
+  return FECHA.test(f) && new Date(`${f}T00:00:00Z`).toISOString().startsWith(f);
+}
+
+/** Confirmar pago: cualquier usuario del panel. Quien lo registra es siempre el usuario en sesión. */
+export async function confirmarPago(solicitudId: string, fechaPago: string, montoTexto: string, cuentaId: string): Promise<ResultadoSimple> {
   const sesion = await requerirSesion();
   z.string().uuid().parse(solicitudId);
-  if (!nuevo && sesion.rol !== "admin") return { error: "Solo el administrador puede desmarcar Pagado." };
+  if (!z.string().uuid().safeParse(cuentaId).success) return { error: "Elige la cuenta donde se recibió el pago." };
 
-  const resultado = await bd().transaction(async (tx) => {
-    const [actual] = await tx.select({ pagado: solicitud.pagado }).from(solicitud).where(eq(solicitud.id, solicitudId)).for("update");
-    if (!actual) return { error: "Trámite no encontrado." };
-    if (actual.pagado === nuevo) return {};
+  const monto = textoACentavos(montoTexto);
+  if (monto === null || monto <= 0) return { error: "Monto inválido. Ejemplo: 9,000.00" };
+  if (!fechaValida(fechaPago)) return { error: "Fecha de pago inválida." };
+  if (fechaPago > fechaMx()) return { error: "La fecha de pago no puede ser futura." };
+
+  const resultado = await bd().transaction(async (tx): Promise<ResultadoSimple> => {
+    const [s] = await tx.select({ pagado: solicitud.pagado, estado: solicitud.estado, creadoEn: solicitud.creadoEn })
+      .from(solicitud).where(eq(solicitud.id, solicitudId)).for("update");
+    if (!s) return { error: "Trámite no encontrado." };
+    if (s.estado === "cancelada") return { error: "El trámite está cancelado." };
+    if (s.pagado) return { error: "Este trámite ya tiene un pago registrado." };
+    if (fechaPago < fechaMx(s.creadoEn)) return { error: "La fecha de pago es anterior a la creación del trámite." };
+
+    const [cuenta] = await tx.select({ id: cuentaPago.id }).from(cuentaPago)
+      .where(and(eq(cuentaPago.id, cuentaId), eq(cuentaPago.activa, true))).limit(1);
+    if (!cuenta) return { error: "Esa cuenta ya no está activa. Elige otra." };
+
     const ahora = new Date();
+    const [p] = await tx.insert(pago).values({ solicitudId, fechaPago, montoCentavos: monto, cuentaPagoId: cuenta.id, registradoPor: sesion.id }).returning({ id: pago.id });
     await tx.update(solicitud).set({
-      pagado: nuevo,
-      pagadoMarcadoPor: nuevo ? sesion.id : null,
-      pagadoEn: nuevo ? ahora : null,
-      modificadoPor: sesion.id,
-      modificadoEn: ahora,
+      pagado: true, pagadoMarcadoPor: sesion.id, pagadoEn: ahora, modificadoPor: sesion.id, modificadoEn: ahora,
     }).where(eq(solicitud.id, solicitudId));
-    await tx.insert(historialCambios).values({
-      solicitudId, campo: "pagado", valorAnterior: String(actual.pagado), valorNuevo: String(nuevo), usuarioId: sesion.id,
+    await tx.insert(historialCambios).values({ solicitudId, campo: "pagado", valorAnterior: "false", valorNuevo: "true", usuarioId: sesion.id });
+    await registrarAuditoria(tx, {
+      usuarioId: sesion.id, accion: "pago_confirmado", solicitudId, detalle: { pagoId: p!.id, montoCentavos: monto, fechaPago, cuentaId: cuenta.id },
     });
-    await registrarAuditoria(tx, { usuarioId: sesion.id, accion: nuevo ? "pagado_marcado" : "pagado_desmarcado", solicitudId });
-    return {};
+    return { ok: true };
   });
   revalidatePath("/admin");
   return resultado;
+}
+
+/** Anular un pago: solo admin, con motivo (spec §3: solo el admin desmarca Pagado). */
+export async function anularPago(solicitudId: string, motivo: string): Promise<ResultadoSimple> {
+  const sesion = await requerirSesion({ rol: "admin" });
+  z.string().uuid().parse(solicitudId);
+  const m = motivo.trim();
+  if (m.length < 5) return { error: "Explica el motivo (mínimo 5 caracteres)." };
+
+  const resultado = await bd().transaction(async (tx): Promise<ResultadoSimple> => {
+    await tx.select({ id: solicitud.id }).from(solicitud).where(eq(solicitud.id, solicitudId)).for("update");
+    const [p] = await tx.select({ id: pago.id }).from(pago).where(and(eq(pago.solicitudId, solicitudId), isNull(pago.anuladoEn)));
+    if (!p) return { error: "No hay un pago vigente que anular." };
+
+    const ahora = new Date();
+    await tx.update(pago).set({ anuladoEn: ahora, anuladoPor: sesion.id, motivoAnulacion: m }).where(eq(pago.id, p.id));
+    await tx.update(solicitud).set({
+      pagado: false, pagadoMarcadoPor: null, pagadoEn: null, modificadoPor: sesion.id, modificadoEn: ahora,
+    }).where(eq(solicitud.id, solicitudId));
+    await tx.insert(historialCambios).values({ solicitudId, campo: "pagado", valorAnterior: "true", valorNuevo: "false", usuarioId: sesion.id });
+    await registrarAuditoria(tx, { usuarioId: sesion.id, accion: "pago_anulado", solicitudId, detalle: { pagoId: p.id, motivo: m } });
+    return { ok: true };
+  });
+  revalidatePath("/admin");
+  return resultado;
+}
+
+/* ───────────── Enlace del firmante ───────────── */
+
+export interface EnlaceGenerado { error?: string; url?: string; whatsapp?: string; tokenId?: string; expiraEn?: string }
+
+/**
+ * Genera el enlace de firma (72 h). Cancela el anterior si lo había: solo hay uno activo por solicitud.
+ * Al generarlo quedan bloqueados los honorarios (trigger de la BD) y se congela la versión legal.
+ * El token se devuelve UNA vez: en la BD solo queda su hash.
+ */
+export async function generarEnlace(solicitudId: string): Promise<EnlaceGenerado> {
+  const sesion = await requerirSesion();
+  z.string().uuid().parse(solicitudId);
+  if (!puedeGenerarEnlaces(configLegal, entorno(), { permitirBorrador: permitirBorrador() })) {
+    return { error: "La configuración legal está en borrador: en producción no se pueden generar enlaces hasta que el abogado la apruebe." };
+  }
+  const base = urlBase();
+  const token = generarToken();
+  const ahora = new Date();
+  const expira = expiraEn(ahora);
+
+  const r = await bd().transaction(async (tx): Promise<EnlaceGenerado> => {
+    const [s] = await tx.select({ estado: solicitud.estado, nombre: solicitud.nombre, telefono: solicitud.telefono })
+      .from(solicitud).where(eq(solicitud.id, solicitudId)).for("update");
+    if (!s) return { error: "Trámite no encontrado." };
+    if (["firmada", "cancelada"].includes(s.estado)) return { error: "Este trámite ya no admite enlaces." };
+
+    // Cancela el enlace previo sin usar (vigente o vencido: sigue ocupando el índice de "un solo activo")
+    const previos = await tx.update(tokenEnlace)
+      .set({ canceladoEn: ahora, canceladoPor: sesion.id })
+      .where(and(eq(tokenEnlace.solicitudId, solicitudId), isNull(tokenEnlace.usadoEn), isNull(tokenEnlace.canceladoEn)))
+      .returning({ id: tokenEnlace.id });
+
+    const [t] = await tx.insert(tokenEnlace).values({
+      solicitudId, tokenHash: hashToken(token), creadoPor: sesion.id, creadoEn: ahora, expiraEn: expira,
+    }).returning({ id: tokenEnlace.id });
+
+    await tx.update(solicitud).set({ configLegalVersion: configLegal.version, modificadoPor: sesion.id, modificadoEn: ahora })
+      .where(eq(solicitud.id, solicitudId));
+    await registrarAuditoria(tx, {
+      usuarioId: sesion.id, accion: "enlace_generado", solicitudId,
+      detalle: { tokenId: t!.id, expira: expira.toISOString(), reemplazaEnlaces: previos.length, configLegal: configLegal.version,
+        modoPrueba: entorno() === "produccion" && esBorrador(configLegal) }, // nunca el token
+    });
+
+    const url = `${base}/s/${token}`;
+    const nombre = s.nombre.trim().split(/\s+/)[0] ?? "";
+    const mensaje = `Hola ${nombre}, de Imsspira te compartimos tu enlace seguro para firmar tus documentos (vigente 72 horas): ${url}`;
+    return { url, whatsapp: enlaceWhatsApp(s.telefono, mensaje), tokenId: t!.id, expiraEn: expira.toISOString() };
+  });
+  revalidatePath("/admin");
+  return r;
+}
+
+/** Se llama al abrir WhatsApp: deja constancia de quién lo envió y pasa el trámite a "enviada". */
+export async function registrarEnvio(tokenId: string): Promise<void> {
+  const sesion = await requerirSesion();
+  z.string().uuid().parse(tokenId);
+  await bd().transaction(async (tx) => {
+    const [t] = await tx.update(tokenEnlace).set({ enviadoEn: new Date(), enviadoPor: sesion.id })
+      .where(and(eq(tokenEnlace.id, tokenId), isNull(tokenEnlace.enviadoEn), isNull(tokenEnlace.canceladoEn)))
+      .returning({ solicitudId: tokenEnlace.solicitudId });
+    if (!t) return;
+    await tx.update(solicitud).set({ estado: "enviada" }).where(and(eq(solicitud.id, t.solicitudId), eq(solicitud.estado, "creada")));
+    await registrarAuditoria(tx, { usuarioId: sesion.id, accion: "enlace_enviado_whatsapp", solicitudId: t.solicitudId, detalle: { tokenId } });
+  });
+  revalidatePath("/admin");
 }
 
 /** Cada copia de CURP/NSS queda en la bitácora (regla 9). El valor ya está en pantalla; aquí solo se registra. */

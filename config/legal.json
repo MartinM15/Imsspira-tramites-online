@@ -1,6 +1,6 @@
 {
-  "version": "2026-11-19-borrador",
-  "vigente_desde": "2026-11-19",
+  "version": "2026-12-09c-borrador",
+  "vigente_desde": "2026-12-09",
   "revisado_por_abogado": false,
   "empresa": {
     "razon_social": "IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V.",
@@ -9,25 +9,28 @@
   },
   "pago_honorarios": {
     "momento": "mismo_dia_de_recepcion",
-    "plazo_maximo_dias_habiles": 1
+    "plazo_maximo_dias_habiles": 1,
+    "cuenta_deposito": {
+      "texto": "El pago de los honorarios se realizará mediante depósito a la cuenta que IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. proporcione a su nombre."
+    }
   },
   "interes_moratorio": {
     "aplica": true,
-    "tasa_porcentaje": null,
-    "periodicidad": "mensual",
+    "tasa_porcentaje": 10,
+    "periodicidad": "diaria",
     "tope_porcentaje_anual": null
   },
   "penalizacion_cancelacion": {
     "aplica": true,
-    "tipo": "porcentaje_honorarios",
-    "valor": null
+    "tipo": "monto_fijo",
+    "valor": 1500
   },
   "proteccion_datos": {
     "ley": "Ley Federal de Protección de Datos Personales en Posesión de los Particulares"
   },
   "garantia_cobro": {
-    "usa_pagare": false,
-    "texto_ejecucion": null
+    "usa_pagare": true,
+    "texto_ejecucion": "Al aceptar mediante mi firma digital, se genera a mi cargo un pagaré por la cantidad de honorarios pactada, y reconozco que dicha firma digital tiene plena validez para obligarme en sus términos."
   },
   "contrasena_afore": {
     "capturar": true,

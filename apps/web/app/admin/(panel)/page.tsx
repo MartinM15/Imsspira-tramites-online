@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { aliasedTable, and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
-import { normalizarCurp } from "@imsspira/core";
-import { solicitud, usuarioPanel } from "@imsspira/db";
+import { aliasedTable, and, desc, eq, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
+import { estadoEnlace, formatoMoneda, normalizarCurp } from "@imsspira/core";
+import { cuentaPago, pago, solicitud, tokenEnlace, usuarioPanel } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { cifradorApp, contextoCampo, deBytes } from "@/lib/cifrado";
+import { fechaMx } from "@/lib/entorno";
 import { ETIQUETA_ESTADO, fechaHora } from "@/lib/etiquetas";
 import { requerirSesion } from "@/lib/sesion";
-import { InterruptorPagado, ValorCopiable } from "./componentes";
+import { AccionesEnlace, CeldaPago, ValorCopiable, type EstadoEnlaceUI } from "./componentes";
 
 export const metadata = { title: "Trámites" };
 const LIMITE = 50;
@@ -42,22 +43,43 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
   if (pagado === "si") condiciones.push(eq(solicitud.pagado, true));
   if (pagado === "no") condiciones.push(eq(solicitud.pagado, false));
 
-  const [filas, usuarios] = await Promise.all([
+  const [filas, usuarios, cuentas] = await Promise.all([
     db.select({
       id: solicitud.id, folio: solicitud.folio, nombre: solicitud.nombre, curp: solicitud.curpCifrado, nss: solicitud.nssCifrado,
       estado: solicitud.estado, creadoEn: solicitud.creadoEn, modificadoEn: solicitud.modificadoEn, pagado: solicitud.pagado,
+      honorarios: solicitud.honorariosCentavos,
       creadoPor: creador.nombre, modificadoPor: modificador.nombre,
+      pagoFecha: pago.fechaPago, pagoMonto: pago.montoCentavos, pagoRegistradoPor: pago.registradoPor, pagoCuenta: pago.cuentaPagoId,
     })
       .from(solicitud)
       .innerJoin(creador, eq(creador.id, solicitud.creadoPor))
       .innerJoin(modificador, eq(modificador.id, solicitud.modificadoPor))
+      .leftJoin(pago, and(eq(pago.solicitudId, solicitud.id), isNull(pago.anuladoEn)))
       .where(and(...condiciones))
       .orderBy(desc(solicitud.creadoEn))
       .limit(LIMITE + 1),
     db.select({ id: usuarioPanel.id, nombre: usuarioPanel.nombre }).from(usuarioPanel).orderBy(usuarioPanel.nombre),
+    db.select({ id: cuentaPago.id, banco: cuentaPago.banco, clabe: cuentaPago.clabe, beneficiario: cuentaPago.beneficiario, activa: cuentaPago.activa })
+      .from(cuentaPago).orderBy(cuentaPago.banco),
   ]);
   const hayMas = filas.length > LIMITE;
   const visibles = filas.slice(0, LIMITE);
+
+  // Último enlace de cada trámite visible (el más reciente manda)
+  const ultimoEnlace = new Map<string, { expira: Date; usadoEn: Date | null; canceladoEn: Date | null }>();
+  if (visibles.length) {
+    const tokens = await db.select({
+      solicitudId: tokenEnlace.solicitudId, expira: tokenEnlace.expiraEn, usadoEn: tokenEnlace.usadoEn, canceladoEn: tokenEnlace.canceladoEn,
+    }).from(tokenEnlace).where(inArray(tokenEnlace.solicitudId, visibles.map((f) => f.id))).orderBy(desc(tokenEnlace.creadoEn));
+    for (const t of tokens) if (!ultimoEnlace.has(t.solicitudId)) ultimoEnlace.set(t.solicitudId, t);
+  }
+  // Etiqueta sin la CLABE completa: banco, últimos 4 dígitos y beneficiario
+  const etiquetaCuenta = (c: (typeof cuentas)[number]) => `${c.banco} ···${c.clabe.slice(-4)} · ${c.beneficiario}`;
+  const cuentasActivas = cuentas.filter((c) => c.activa).map((c) => ({ id: c.id, etiqueta: etiquetaCuenta(c) }));
+  const cuentaPorId = new Map(cuentas.map((c) => [c.id, etiquetaCuenta(c)]));
+  const nombreDe = new Map(usuarios.map((u) => [u.id, u.nombre]));
+  const hoy = fechaMx();
+  const fechaCorta = (iso: string) => iso.split("-").reverse().join("/");
 
   const campo = "rounded border border-gris/50 px-2 py-1 text-sm";
   return (
@@ -93,10 +115,10 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
       </form>
 
       <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[60rem] border-collapse text-left text-sm">
+        <table className="w-full min-w-[72rem] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b-2 border-azul">
-              {["Folio", "Cliente", "CURP", "NSS", "Estado", "Creado por", "Modificado por", "Pagado"].map((h) => (
+              {["Folio", "Cliente", "CURP", "NSS", "Estado", "Creado por", "Modificado por", "Pagado", "Enlace"].map((h) => (
                 <th key={h} className="px-2 py-2 font-semibold">{h}</th>
               ))}
             </tr>
@@ -105,6 +127,7 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
             {visibles.map((f) => {
               const curp = descifrar(f.curp, f.id, "curp");
               const nss = descifrar(f.nss, f.id, "nss");
+              const enlace = ultimoEnlace.get(f.id);
               return (
                 <tr key={f.id} className="border-b border-gris/30 align-top">
                   <td className="px-2 py-2 font-mono">{f.folio}</td>
@@ -114,12 +137,28 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
                   <td className="px-2 py-2">{ETIQUETA_ESTADO[f.estado] ?? f.estado}</td>
                   <td className="px-2 py-2">{f.creadoPor}<br /><span className="text-xs text-gris">{fechaHora(f.creadoEn)}</span></td>
                   <td className="px-2 py-2">{f.modificadoPor}<br /><span className="text-xs text-gris">{fechaHora(f.modificadoEn)}</span></td>
-                  <td className="px-2 py-2"><InterruptorPagado id={f.id} pagado={f.pagado} puedeDesmarcar={sesion.rol === "admin"} /></td>
+                  <td className="px-2 py-2">
+                    <CeldaPago
+                      id={f.id} esAdmin={sesion.rol === "admin"} usuario={sesion.nombre} hoy={hoy} cancelada={f.estado === "cancelada"} cuentas={cuentasActivas}
+                      honorarios={formatoMoneda(f.honorarios)} montoSugerido={formatoMoneda(f.honorarios).replace("$", "")}
+                      pago={f.pagado && f.pagoFecha && f.pagoMonto !== null && f.pagoRegistradoPor
+                        ? { fecha: fechaCorta(f.pagoFecha), monto: formatoMoneda(f.pagoMonto), registradoPor: nombreDe.get(f.pagoRegistradoPor) ?? "—", cuenta: cuentaPorId.get(f.pagoCuenta ?? "") ?? "—" }
+                        : null}
+                    />
+                  </td>
+                  <td className="px-2 py-2">
+                    <AccionesEnlace
+                      id={f.id}
+                      estado={(enlace ? estadoEnlace(enlace) : "sin_enlace") as EstadoEnlaceUI}
+                      expira={enlace ? fechaHora(enlace.expira) : null}
+                      puedeGenerar={!["firmada", "cancelada"].includes(f.estado)}
+                    />
+                  </td>
                 </tr>
               );
             })}
             {visibles.length === 0 && (
-              <tr><td colSpan={8} className="px-2 py-8 text-center text-gris">No hay trámites con esos filtros.</td></tr>
+              <tr><td colSpan={9} className="px-2 py-8 text-center text-gris">No hay trámites con esos filtros.</td></tr>
             )}
           </tbody>
         </table>

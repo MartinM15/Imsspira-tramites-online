@@ -100,8 +100,8 @@ El Compromiso original es una imagen sin texto; hay que reconstruirlo como plant
 - El asesor captura el saldo y el sistema **propone** los honorarios; cambiarlos exige motivo o aprobación del admin.
 - Cantidad en letra automática (`NUEVE MIL PESOS 00/100 M.N.`), con pruebas unitarias para centavos y casos especiales.
 - Al generar el enlace el monto queda **bloqueado**. Para cambiarlo: cancelar y generar un enlace nuevo; el cliente vuelve a aceptar.
-- **Cuenta de pago:** catálogo de cuentas oficiales de IMSSPIRA (banco, CLABE, beneficiario) administrado por el admin. El asesor solo elige una; el cliente la ve en el documento. Sin captura libre.
-- Evidencia de aceptación: monto, texto exacto, cuenta mostrada, video, versión de la configuración legal, fecha, IP y dispositivo, con hash.
+- **Cuentas de pago (uso interno):** catálogo de cuentas de IMSSPIRA (banco, CLABE, beneficiario) administrado por el admin. **No aparecen en el contrato ni en la leyenda de aceptación:** el documento dice que el pago se deposita "a la cuenta que IMSSPIRA proporcione a su nombre" (texto en el JSON legal, `pago_honorarios.cuenta_deposito`). Al **confirmar el pago**, quien lo registra captura fecha y monto y **elige de cuál cuenta del catálogo entró el dinero** (sin captura libre); el usuario que registra es el de la sesión. Un pago no se edita ni se borra: el admin lo anula con motivo.
+- Evidencia de aceptación: monto, texto exacto, video, versión de la configuración legal, fecha, IP y dispositivo, con hash.
 
 ## 7. Leyenda de aceptación de honorarios
 
@@ -111,7 +111,7 @@ El Compromiso original es una imagen sin texto; hay que reconstruirlo como plant
 >
 > El pago lo realizaré en una sola exhibición el mismo día en que reciba mis recursos, en mi cuenta bancaria o en efectivo, y a más tardar el día hábil siguiente.
 >
-> Pagaré únicamente a la cuenta oficial de IMSSPIRA indicada a continuación y solicitaré mi recibo: **{BANCO} · CLABE {CLABE} · Beneficiario: {TITULAR}**. No haré pagos a cuentas distintas.
+> {TEXTO DE DEPÓSITO, del JSON legal: *El pago de los honorarios se realizará mediante depósito a la cuenta que IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. proporcione a su nombre.*} Solicitaré mi recibo por el pago realizado.
 >
 > Entiendo que el trámite ante el IMSS y la AFORE es gratuito, y que este pago corresponde exclusivamente a los servicios de asesoría y gestoría de IMSSPIRA.
 >
@@ -240,25 +240,26 @@ Los valores que el abogado debe definir viven en `config/legal.json`, validado c
   },
   "pago_honorarios": {
     "momento": "mismo_dia_de_recepcion",
-    "plazo_maximo_dias_habiles": 1
+    "plazo_maximo_dias_habiles": 1,
+    "cuenta_deposito": { "texto": "El pago de los honorarios se realizará mediante depósito a la cuenta que IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. proporcione a su nombre." }
   },
   "interes_moratorio": {
     "aplica": true,
-    "tasa_porcentaje": null,
-    "periodicidad": "mensual",
+    "tasa_porcentaje": 10,
+    "periodicidad": "diaria",
     "tope_porcentaje_anual": null
   },
   "penalizacion_cancelacion": {
     "aplica": true,
-    "tipo": "porcentaje_honorarios",
-    "valor": null
+    "tipo": "monto_fijo",
+    "valor": 1500
   },
   "proteccion_datos": {
     "ley": "Ley Federal de Protección de Datos Personales en Posesión de los Particulares"
   },
   "garantia_cobro": {
-    "usa_pagare": false,
-    "texto_ejecucion": null
+    "usa_pagare": true,
+    "texto_ejecucion": "Al aceptar mediante mi firma digital, se genera a mi cargo un pagaré por la cantidad de honorarios pactada, y reconozco que dicha firma digital tiene plena validez para obligarme en sus términos."
   },
   "contrasena_afore": {
     "capturar": true,
@@ -282,10 +283,10 @@ Reglas:
 
 ## 12. Pendientes para el abogado
 
-1. **Interés moratorio de 10% diario (cláusula segunda):** riesgo de usura; definir una tasa razonable con tope → parámetros `interes_moratorio`.
+1. **Interés moratorio de 10% diario (cláusula segunda):** el negocio decidió (9-dic-2026) mantener **10% diario** → `interes_moratorio`. Riesgo de usura: el abogado debe validarlo y definir el **tope anual** (`tope_porcentaje_anual`, aún `null`).
 2. **Cláusula tercera:** cita una ley estatal de sujetos obligados; corresponde la ley federal de particulares. Verificar los artículos citados en el aviso contra la versión vigente → parámetro `proteccion_datos.ley`.
-3. **"Ejecución y embargo" y pagaré:** el aviso menciona un pagaré que no existe en los documentos; definir si se usa y si la firma digitalizada es suficiente → parámetros `garantia_cobro`.
-4. **Penalización por cancelación** (cláusulas primera y sexta.4) sin monto definido → parámetros `penalizacion_cancelacion`.
+3. **"Ejecución y embargo" y pagaré:** el negocio decidió (9-dic-2026) que **el pagaré se genera al aceptar con la firma digital** y que la leyenda lo dice → `garantia_cobro` (texto propuesto, por revisar). El abogado debe confirmar que la firma digital basta para un pagaré (los títulos de crédito tienen requisitos formales) y qué elementos debe llevar el documento.
+4. **Penalización por cancelación** (cláusulas primera y sexta.4): el negocio decidió (9-dic-2026) un **monto fijo de $1,500** → `penalizacion_cancelacion`; por validar.
 5. **Aviso de privacidad:** incluir datos de terceros (beneficiario y referencias) y la contraseña de AFORE; unificar fecha (archivo dice 09/11/2026, texto 11/11/2026); alinear con el video de aceptación y la retención.
 6. **Contraseña de AFORE:** confirmar que guardarla no contraviene los términos de las AFORE ni la normativa, y definir su retención.
 7. **Valor probatorio** de firma + biometría + video; evaluar sello de tiempo (NOM-151) si se requiere.

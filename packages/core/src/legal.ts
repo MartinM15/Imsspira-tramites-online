@@ -19,6 +19,8 @@ export const esquemaLegal = z.object({
   pago_honorarios: z.object({
     momento: z.enum(["mismo_dia_de_recepcion", "plazo_fijo"]),
     plazo_maximo_dias_habiles: z.number().int().nonnegative(),
+    // Las cuentas de IMSSPIRA NO aparecen en el contrato: solo este texto (el asesor indica la cuenta).
+    cuenta_deposito: z.object({ texto: z.string().min(10) }),
   }),
   interes_moratorio: z.object({
     aplica: z.boolean(),
@@ -87,9 +89,16 @@ export function esBorrador(cfg: ConfigLegal): boolean {
   return !cfg.revisado_por_abogado || valoresPendientes(cfg).length > 0;
 }
 
-/** En producción no se generan enlaces mientras la configuración sea borrador. */
-export function puedeGenerarEnlaces(cfg: ConfigLegal, entorno: "produccion" | "desarrollo"): boolean {
-  return entorno === "desarrollo" || !esBorrador(cfg);
+/**
+ * En producción no se generan enlaces mientras la configuración sea borrador.
+ * `permitirBorrador` es un interruptor EXPLÍCITO de pruebas (no cambia el estado legal: el documento sigue marcado BORRADOR).
+ */
+export function puedeGenerarEnlaces(
+  cfg: ConfigLegal,
+  entorno: "produccion" | "desarrollo",
+  opciones: { permitirBorrador?: boolean } = {},
+): boolean {
+  return entorno === "desarrollo" || opciones.permitirBorrador === true || !esBorrador(cfg);
 }
 
 /**
