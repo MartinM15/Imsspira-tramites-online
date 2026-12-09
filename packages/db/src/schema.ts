@@ -2,7 +2,7 @@
 // si cambia una, cambia la otra en el mismo cambio.
 import { sql } from "drizzle-orm";
 import {
-  bigint, boolean, customType, date, index, jsonb, pgEnum, pgSequence, pgTable, text, timestamp, uuid, uniqueIndex,
+  bigint, boolean, customType, date, index, integer, numeric, jsonb, pgEnum, pgSequence, pgTable, text, timestamp, uuid, uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
@@ -143,3 +143,45 @@ export const pago = pgTable(
     index().on(t.solicitudId),
   ],
 );
+
+// Flujo del firmante, etapa 1 (migración 0005)
+export const consentimiento = pgTable("consentimiento", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+  tokenId: uuid("token_id").notNull().unique().references(() => tokenEnlace.id),
+  configLegalVersion: text("config_legal_version").notNull(),
+  aceptaDatosSensibles: boolean("acepta_datos_sensibles").notNull(),
+  aceptadoEn: fecha("aceptado_en").notNull().defaultNow(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+});
+
+export const verificacionIne = pgTable(
+  "verificacion_ine",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+    lado: text("lado", { enum: ["frente", "reverso"] }).notNull(),
+    ruta: text("ruta").notNull().unique(),
+    bytes: integer("bytes").notNull(),
+    mime: text("mime").notNull(),
+    nitidez: numeric("nitidez", { mode: "number" }),
+    brillo: numeric("brillo", { mode: "number" }),
+    creadoEn: fecha("creado_en").notNull().defaultNow(),
+    reemplazadaEn: fecha("reemplazada_en"),
+  },
+  (t) => [
+    uniqueIndex("un_ine_vigente").on(t.solicitudId, t.lado).where(sql`${t.reemplazadaEn} is null`),
+    index().on(t.solicitudId),
+  ],
+);
+
+export const cotejoIne = pgTable("cotejo_ine", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+  resultado: text("resultado", { enum: ["aprobado", "revision_manual", "rechazado"] }).notNull(),
+  similitudNombre: numeric("similitud_nombre", { mode: "number" }),
+  curpCoincide: boolean("curp_coincide"),
+  proveedor: text("proveedor").notNull(),
+  creadoEn: fecha("creado_en").notNull().defaultNow(),
+});

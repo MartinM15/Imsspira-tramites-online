@@ -5,3 +5,5 @@ export * from "./token";
 export * from "./marca";
 export * from "./cifrado";
 export * from "./catalogos";
+export * from "./calidad-imagen";
+export * from "./proveedores";

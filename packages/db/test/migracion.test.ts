@@ -6,6 +6,7 @@ const sql = leer("0001_inicial.sql");
 const sql2 = leer("0002_revocar_api_publica.sql");
 const sql3 = leer("0003_pago.sql");
 const sql4 = leer("0004_cuenta_en_pago.sql");
+const sql5 = leer("0005_firmante_ine.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -33,6 +34,7 @@ beforeAll(async () => {
   await db.exec(sql2);
   await db.exec(sql3);
   await db.exec(sql4);
+  await db.exec(sql5);
   await db.exec(`insert into usuario_panel (id, nombre, rol) values ('${ASESOR}','Asesor Uno','asesor'),('${ADMIN}','Admin','admin');`);
   const c = await db.query<{ id: string }>(
     `insert into cuenta_pago (banco, clabe, beneficiario) values ('BBVA','012345678901234567','IMSSPIRA') returning id`,
@@ -227,5 +229,61 @@ describe("0004: la cuenta se registra en el pago", () => {
       [sol, ASESOR, cuenta],
     );
     await expect(db.query(`update pago set cuenta_pago_id = $2 where id = $1`, [(rows[0] as { id: string }).id, otra])).rejects.toThrow(/no se edita/);
+  });
+});
+
+describe("0005: consentimiento e INE", () => {
+  async function enlace(sol: string) {
+    const r = await db.query<{ id: string }>(
+      `insert into token_enlace (solicitud_id, token_hash, creado_por, expira_en) values ($1, $2, $3, now() + interval '72 hours') returning id`,
+      [sol, Array.from({ length: 64 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join(""), ASESOR],
+    );
+    return r.rows[0]!.id;
+  }
+  const ine = (sol: string, lado: string, ruta: string) =>
+    db.query(`insert into verificacion_ine (solicitud_id, lado, ruta, bytes, mime) values ($1,$2,$3,1000,'image/jpeg')`, [sol, lado, ruta]);
+
+  it("el consentimiento es uno por enlace, debe ser afirmativo y no se edita", async () => {
+    const sol = await nuevaSolicitud();
+    const tok = await enlace(sol);
+    const ins = (acepta: boolean) =>
+      db.query(`insert into consentimiento (solicitud_id, token_id, config_legal_version, acepta_datos_sensibles) values ($1,$2,'v1',$3)`, [sol, tok, acepta]);
+    await expect(ins(false)).rejects.toThrow();
+    await ins(true);
+    await expect(ins(true)).rejects.toThrow(); // segundo para el mismo enlace
+    await expect(db.query(`update consentimiento set acepta_datos_sensibles = true where token_id = $1`, [tok])).rejects.toThrow(/solo inserción/);
+    await expect(db.query(`delete from consentimiento where token_id = $1`, [tok])).rejects.toThrow(/solo inserción/);
+  });
+
+  it("INE: una imagen vigente por lado; reemplazar permite subir otra", async () => {
+    const sol = await nuevaSolicitud();
+    await ine(sol, "frente", `${sol}/f1.jpg`);
+    await expect(ine(sol, "frente", `${sol}/f2.jpg`)).rejects.toThrow();
+    await ine(sol, "reverso", `${sol}/r1.jpg`);
+    await db.query(`update verificacion_ine set reemplazada_en = now() where ruta = $1`, [`${sol}/f1.jpg`]);
+    await ine(sol, "frente", `${sol}/f2.jpg`);
+  });
+
+  it("INE: solo frente/reverso, solo imágenes y rutas únicas", async () => {
+    const sol = await nuevaSolicitud();
+    await expect(ine(sol, "lateral", `${sol}/x.jpg`)).rejects.toThrow();
+    await expect(db.query(`insert into verificacion_ine (solicitud_id, lado, ruta, bytes, mime) values ($1,'frente',$2,10,'application/pdf')`, [sol, `${sol}/y.pdf`])).rejects.toThrow();
+    await ine(sol, "frente", `${sol}/z.jpg`);
+    await expect(ine(sol, "reverso", `${sol}/z.jpg`)).rejects.toThrow();
+  });
+
+  it("el cotejo valida resultado y no se edita", async () => {
+    const sol = await nuevaSolicitud();
+    await expect(db.query(`insert into cotejo_ine (solicitud_id, resultado, proveedor) values ($1,'quizas','simulado')`, [sol])).rejects.toThrow();
+    const r = await db.query(`insert into cotejo_ine (solicitud_id, resultado, proveedor) values ($1,'aprobado','simulado') returning id`, [sol]);
+    await expect(db.query(`update cotejo_ine set resultado = 'rechazado' where id = $1`, [(r.rows[0] as { id: string }).id])).rejects.toThrow(/solo inserción/);
+  });
+
+  it("las tablas nuevas tienen RLS y no dan permisos a la API pública", async () => {
+    const t = ["consentimiento", "verificacion_ine", "cotejo_ine"];
+    const r = await db.query(`select relname, relrowsecurity from pg_class where relname = any($1)`, [t]);
+    expect(r.rows.every((x) => (x as { relrowsecurity: boolean }).relrowsecurity)).toBe(true);
+    const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = any($1) and grantee in ('anon','authenticated')`, [t]);
+    expect(g.rows).toEqual([]);
   });
 });

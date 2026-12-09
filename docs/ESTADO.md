@@ -15,6 +15,8 @@ Para retomar el trabajo en otra herramienta (por ejemplo Claude Code en VS Code)
 - Panel (9-dic-2026): cuentas de pago (admin), nueva solicitud (cifrado, honorarios por tabla, motivo si se cambian), lista con filtros y copiar CURP/NSS con registro.
 - Pago: tabla `pago` (migraciones 0003 y 0004). "Confirmar pago" pide fecha, monto y la cuenta del catálogo donde entró el dinero; quien registra es el usuario en sesión. Las cuentas son de uso interno: el contrato no las muestra, solo dice que se deposita "a la cuenta que IMSSPIRA proporcione a su nombre" (`pago_honorarios.cuenta_deposito` en el JSON legal). Un pago no se edita ni se borra: el admin lo anula con motivo.
 - Enlace del firmante: generar/regenerar (72 h, un solo uso, solo se guarda el hash), honorarios bloqueados al generarlo, botón de WhatsApp que registra el envío. `/s/[token]` valida el enlace pero aún no tiene el flujo de firma. Requiere `APP_URL`.
+- Flujo del firmante, etapa 1 (10-dic-2026): `/s/[token]` con consentimiento (texto en el JSON legal) y subida de INE frente/reverso desde la cámara, con compresión, medición de nitidez/brillo en el dispositivo y subida directa a Storage por URL firmada. Migración 0005 (`consentimiento`, `verificacion_ine`, `cotejo_ine`). Cada acción valida el token y limita intentos.
+- Lectura de INE: **no hay OCR real todavía**. Sin proveedor, todo pasa a `revision_manual`. Con `VISION_SIMULADA` (solo desarrollo o modo prueba) se simula aprobado/revisión/rechazado para probar el flujo.
 
 ## Decisiones vigentes
 - Vercel Pro (app) + Supabase Pro (Postgres, Auth con MFA, Storage privado). Cuentas actuales: planes gratuitos; subir a Pro antes de producción.
@@ -28,6 +30,7 @@ Para retomar el trabajo en otra herramienta (por ejemplo Claude Code en VS Code)
 2. Panel en `apps/web`: lista de trámites con columnas (§3), catálogo de cuentas de pago (admin), crear solicitud, generar enlace, botón WhatsApp. Falta límite de intentos propio (`intento_acceso`).
 4. Plantillas PDF con marca (§10), cláusulas desde el JSON legal.
 5. Pantalla del firmante (INE, datos, revisión, honorarios con video, firma única).
+5. Siguiente del firmante: selfie con prueba de vida, datos adicionales, revisión, honorarios con video, firma. Bandeja de revisión manual y visor de INE en el panel (con registro de cada vista).
 6. Prototipo de visión: requiere fotos de INE y selfies de prueba autorizadas.
 7. Reportes, respaldos, endurecimiento.
 

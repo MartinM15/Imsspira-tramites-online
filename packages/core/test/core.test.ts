@@ -180,3 +180,10 @@ describe("cuenta de depósito en el contrato", () => {
     expect(() => cargarConfigLegal(sin)).toThrow();
   });
 });
+
+describe("aviso de privacidad (consentimiento)", () => {
+  it("el texto de la casilla sale del JSON y menciona los datos biométricos", () => {
+    const cfg = cargarConfigLegal(json);
+    expect(cfg.aviso_privacidad.texto_consentimiento).toMatch(/biométricos/);
+  });
+});

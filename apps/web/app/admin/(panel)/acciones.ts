@@ -236,40 +236,52 @@ export async function generarEnlace(solicitudId: string): Promise<EnlaceGenerado
   if (!puedeGenerarEnlaces(configLegal, entorno(), { permitirBorrador: permitirBorrador() })) {
     return { error: "La configuración legal está en borrador: en producción no se pueden generar enlaces hasta que el abogado la apruebe." };
   }
-  const base = urlBase();
+  let base: string;
+  try {
+    base = urlBase();
+  } catch {
+    return { error: "Falta configurar APP_URL en el servidor (variable de entorno con la dirección pública, ej. https://tu-app.vercel.app)." };
+  }
   const token = generarToken();
   const ahora = new Date();
   const expira = expiraEn(ahora);
 
-  const r = await bd().transaction(async (tx): Promise<EnlaceGenerado> => {
-    const [s] = await tx.select({ estado: solicitud.estado, nombre: solicitud.nombre, telefono: solicitud.telefono })
-      .from(solicitud).where(eq(solicitud.id, solicitudId)).for("update");
-    if (!s) return { error: "Trámite no encontrado." };
-    if (["firmada", "cancelada"].includes(s.estado)) return { error: "Este trámite ya no admite enlaces." };
-
-    // Cancela el enlace previo sin usar (vigente o vencido: sigue ocupando el índice de "un solo activo")
-    const previos = await tx.update(tokenEnlace)
-      .set({ canceladoEn: ahora, canceladoPor: sesion.id })
-      .where(and(eq(tokenEnlace.solicitudId, solicitudId), isNull(tokenEnlace.usadoEn), isNull(tokenEnlace.canceladoEn)))
-      .returning({ id: tokenEnlace.id });
-
-    const [t] = await tx.insert(tokenEnlace).values({
-      solicitudId, tokenHash: hashToken(token), creadoPor: sesion.id, creadoEn: ahora, expiraEn: expira,
-    }).returning({ id: tokenEnlace.id });
-
-    await tx.update(solicitud).set({ configLegalVersion: configLegal.version, modificadoPor: sesion.id, modificadoEn: ahora })
-      .where(eq(solicitud.id, solicitudId));
-    await registrarAuditoria(tx, {
-      usuarioId: sesion.id, accion: "enlace_generado", solicitudId,
-      detalle: { tokenId: t!.id, expira: expira.toISOString(), reemplazaEnlaces: previos.length, configLegal: configLegal.version,
-        modoPrueba: entorno() === "produccion" && esBorrador(configLegal) }, // nunca el token
+  let r: EnlaceGenerado;
+  try {
+    r = await bd().transaction(async (tx): Promise<EnlaceGenerado> => {
+      const [s] = await tx.select({ estado: solicitud.estado, nombre: solicitud.nombre, telefono: solicitud.telefono })
+        .from(solicitud).where(eq(solicitud.id, solicitudId)).for("update");
+      if (!s) return { error: "Trámite no encontrado." };
+      if (["firmada", "cancelada"].includes(s.estado)) return { error: "Este trámite ya no admite enlaces." };
+  
+      // Cancela el enlace previo sin usar (vigente o vencido: sigue ocupando el índice de "un solo activo")
+      const previos = await tx.update(tokenEnlace)
+        .set({ canceladoEn: ahora, canceladoPor: sesion.id })
+        .where(and(eq(tokenEnlace.solicitudId, solicitudId), isNull(tokenEnlace.usadoEn), isNull(tokenEnlace.canceladoEn)))
+        .returning({ id: tokenEnlace.id });
+  
+      const [t] = await tx.insert(tokenEnlace).values({
+        solicitudId, tokenHash: hashToken(token), creadoPor: sesion.id, creadoEn: ahora, expiraEn: expira,
+      }).returning({ id: tokenEnlace.id });
+  
+      await tx.update(solicitud).set({ configLegalVersion: configLegal.version, modificadoPor: sesion.id, modificadoEn: ahora })
+        .where(eq(solicitud.id, solicitudId));
+      await registrarAuditoria(tx, {
+        usuarioId: sesion.id, accion: "enlace_generado", solicitudId,
+        detalle: { tokenId: t!.id, expira: expira.toISOString(), reemplazaEnlaces: previos.length, configLegal: configLegal.version,
+          modoPrueba: entorno() === "produccion" && esBorrador(configLegal) }, // nunca el token
+      });
+  
+      const url = `${base}/s/${token}`;
+      const nombre = s.nombre.trim().split(/\s+/)[0] ?? "";
+      const mensaje = `Hola ${nombre}, de Imsspira te compartimos tu enlace seguro para firmar tus documentos (vigente 72 horas): ${url}`;
+      return { url, whatsapp: enlaceWhatsApp(s.telefono, mensaje), tokenId: t!.id, expiraEn: expira.toISOString() };
     });
-
-    const url = `${base}/s/${token}`;
-    const nombre = s.nombre.trim().split(/\s+/)[0] ?? "";
-    const mensaje = `Hola ${nombre}, de Imsspira te compartimos tu enlace seguro para firmar tus documentos (vigente 72 horas): ${url}`;
-    return { url, whatsapp: enlaceWhatsApp(s.telefono, mensaje), tokenId: t!.id, expiraEn: expira.toISOString() };
-  });
+  } catch (e) {
+    // El detalle queda en el registro del servidor (nunca el token); el usuario ve un mensaje claro en la ventana.
+    console.error("generarEnlace falló:", e instanceof Error ? e.message : e);
+    return { error: "No se pudo generar el enlace. Revisa el registro del servidor en Vercel." };
+  }
   revalidatePath("/admin");
   return r;
 }

@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-09c-borrador",
+  "version": "2026-12-10-borrador",
   "vigente_desde": "2026-12-09",
   "revisado_por_abogado": false,
   "empresa": {
@@ -24,6 +24,11 @@
     "aplica": true,
     "tipo": "monto_fijo",
     "valor": 1500
+  },
+  "aviso_privacidad": {
+    "version": "borrador-2026-11",
+    "url": null,
+    "texto_consentimiento": "Autorizo a IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. a tratar mis datos personales y datos sensibles, incluidos mis datos biométricos (imagen de mi rostro y video), para verificar mi identidad y formalizar y firmar mis documentos, conforme a su aviso de privacidad."
   },
   "proteccion_datos": {
     "ley": "Ley Federal de Protección de Datos Personales en Posesión de los Particulares"

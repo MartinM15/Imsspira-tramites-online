@@ -33,6 +33,12 @@ export const esquemaLegal = z.object({
     tipo: z.enum(["porcentaje_honorarios", "monto_fijo"]),
     valor: z.number().positive().nullable(),
   }),
+  // Aviso de privacidad: el texto completo lo define el abogado (§12.5); aquí solo la casilla de consentimiento.
+  aviso_privacidad: z.object({
+    version: z.string().min(1),
+    url: z.string().url().nullable(),
+    texto_consentimiento: z.string().min(20),
+  }),
   proteccion_datos: z.object({ ley: z.string().min(1) }),
   garantia_cobro: z.object({
     usa_pagare: z.boolean(),
