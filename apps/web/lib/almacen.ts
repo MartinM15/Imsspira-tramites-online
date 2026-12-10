@@ -30,6 +30,15 @@ export const almacen: AlmacenArchivos = {
     return new Uint8Array(await data.arrayBuffer());
   },
 
+  async subir(bucket, ruta, contenido, mime, sobrescribir = false) {
+    const { error } = await cliente().storage.from(bucket).upload(ruta, contenido, { contentType: mime, upsert: sobrescribir });
+    if (error) throw new Error(`No se pudo guardar el archivo: ${error.message}`);
+  },
+
+  async borrar(bucket, rutas) {
+    await cliente().storage.from(bucket).remove(rutas);
+  },
+
   async urlLectura(bucket: BucketPrivado, ruta, segundos) {
     const { data, error } = await cliente().storage.from(bucket).createSignedUrl(ruta, segundos);
     if (error || !data) throw new Error("No se pudo crear la URL de lectura");

@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { and, eq, isNull } from "drizzle-orm";
-import { esBorrador, type EstadoEnlace } from "@imsspira/core";
-import { comprobanteDomicilio, datosAdicionales, verificacionIne } from "@imsspira/db";
+import { esBorrador, formatearCodigo, type EstadoEnlace } from "@imsspira/core";
+import { comprobanteDomicilio, datosAdicionales, firma, verificacionIne } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { documentosDelTramite } from "@/lib/documentos-datos";
 import { resolverEnlace } from "@/lib/firmante";
@@ -26,7 +26,8 @@ function pasoDe(estado: string, tieneDatos: boolean): Paso {
   if (estado === "revision_manual") return "revision";
   if (estado === "error_datos") return "pausa";
   if (estado === "ine_ok" || estado === "rostro_ok") return tieneDatos ? "documentos" : "datos";
-  return "proximos"; // datos_confirmados y siguientes: aún sin pantallas
+  if (estado === "datos_confirmados") return "honorarios";
+  return "firma"; // honorarios_aceptados (el estado "firmada" se atiende aparte: el enlace ya quedó usado)
 }
 
 // Solo lectura: abrir el enlace no cambia nada (las vistas previas de WhatsApp también lo piden).
@@ -45,6 +46,38 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
       <Image src="/brand/logo_fondo_azul.jpg" alt="Imsspira" width={240} height={80} priority className="h-14 w-auto rounded" />
     </>
   );
+
+  // Ya firmó: el enlace quedó "usado", pero durante su vigencia original puede descargar sus documentos.
+  if (e && e.estado === "firmada" && e.estadoEnlace === "usado" && new Date() < e.expira) {
+    const [f] = await bd().select({ codigo: firma.codigoVerificacion }).from(firma).where(eq(firma.solicitudId, e.solicitudId));
+    const docs = [
+      { tipo: "prestacion", etiqueta: "Contrato de prestación de servicios" },
+      { tipo: "compromiso", etiqueta: "Compromiso y honorarios" },
+      { tipo: "constancia", etiqueta: "Constancia de firma" },
+    ];
+    return (
+      <main className="mx-auto max-w-md p-6">
+        {cabecera}
+        <h1 className="mt-6 text-2xl font-bold">✔ Documentos firmados</h1>
+        <p className="mt-2 text-sm">Gracias, {e.nombre.trim().split(/\s+/)[0]}. Tu firma quedó registrada. Descarga y guarda tus documentos:</p>
+        <div className="mt-4 grid gap-3">
+          {docs.map((d) => (
+            <a key={d.tipo} href={`/s/${token}/firmado/${d.tipo}`} target="_blank" rel="noopener noreferrer"
+              className="min-h-12 rounded-lg border-2 border-azul px-4 py-3 text-center text-lg font-semibold text-azul">
+              {d.etiqueta}<span className="block text-xs font-normal text-gris">Descargar PDF</span>
+            </a>
+          ))}
+        </div>
+        {f && (
+          <p className="mt-5 rounded-lg bg-gris/10 p-3 text-sm">
+            Código de verificación: <strong className="font-mono">{formatearCodigo(f.codigo)}</strong><br />
+            <span className="text-gris">Sirve para comprobar la autenticidad de tus documentos en {process.env.APP_URL ?? ""}/verificar</span>
+          </p>
+        )}
+        <p className="mt-4 text-xs text-gris">Estas descargas estarán disponibles unos días. Tu asesor también conserva una copia.</p>
+      </main>
+    );
+  }
 
   if (!e || e.estadoEnlace !== "valido") {
     const m = MENSAJE[clave === "valido" ? "invalido" : clave];
@@ -74,7 +107,13 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
 
   const paso = pasoDe(e.estado, d !== undefined);
   // La huella de lo que el firmante está a punto de revisar: al confirmar se compara con la vigente.
-  const hashDocumentos = paso === "documentos" ? ((await documentosDelTramite(e.solicitudId))?.hash ?? null) : null;
+  const necesitaDocs = paso === "documentos" || paso === "honorarios";
+  const docs = necesitaDocs ? await documentosDelTramite(e.solicitudId) : null;
+  const hashDocumentos = paso === "documentos" ? (docs?.hash ?? null) : null;
+  const aceptacion = paso === "honorarios" && docs ? {
+    titulo: docs.aceptacion.titulo, parrafos: docs.aceptacion.parrafos, casilla: docs.aceptacion.casilla, frase: docs.aceptacion.fraseVideo,
+    hash: docs.hashAceptacion, monto: (docs.honorarios.numero / 100).toLocaleString("es-MX", { style: "currency", currency: "MXN" }),
+  } : null;
 
   return (
     <main className="mx-auto max-w-md p-6">
@@ -83,6 +122,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
         token={token}
         paso={paso}
         hashDocumentos={hashDocumentos}
+        aceptacion={aceptacion}
         comprobanteSubido={comprobante !== undefined}
         nombre={e.nombre}
         textoConsentimiento={configLegal.aviso_privacidad.texto_consentimiento}

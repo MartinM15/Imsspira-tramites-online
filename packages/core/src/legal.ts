@@ -14,6 +14,7 @@ const clausula = z.object({
   /** La cláusula solo aparece si ese parámetro aplica (p. ej. sin pagaré no hay cláusula de pagaré). */
   solo_si: z.enum(["pagare", "interes", "penalizacion"]).optional(),
 });
+const parrafo = z.object({ texto: z.string().min(1), solo_si: z.enum(["pagare", "interes", "penalizacion"]).optional() });
 const plantillaDocumento = z.object({
   titulo: z.string().min(1),
   preambulo: z.string().min(1),
@@ -65,6 +66,13 @@ export const esquemaLegal = z.object({
   tabla_honorarios: z.array(tramo).min(1),
   // Texto de los documentos (el abogado lo reemplaza por el definitivo). Solo marcadores conocidos: ver plantillas.ts.
   documentos: z.object({ prestacion: plantillaDocumento, compromiso: plantillaDocumento }),
+  // Leyenda que el firmante acepta con casilla y video (spec §7) y la frase que dice en el video.
+  aceptacion_honorarios: z.object({
+    titulo: z.string().min(1),
+    parrafos: z.array(parrafo).min(1),
+    casilla: z.string().min(10),
+    frase_video: z.string().min(10),
+  }),
 });
 
 export type ConfigLegal = z.infer<typeof esquemaLegal>;
@@ -73,6 +81,9 @@ export type ConfigLegal = z.infer<typeof esquemaLegal>;
 export function cargarConfigLegal(json: unknown): ConfigLegal {
   const cfg = esquemaLegal.parse(json);
   validarTabla(cfg.tabla_honorarios);
+  const ac = cfg.aceptacion_honorarios;
+  const malAc = [...new Set([ac.titulo, ac.casilla, ac.frase_video, ...ac.parrafos.map((x) => x.texto)].flatMap(placeholdersDesconocidos))];
+  if (malAc.length) throw new Error(`aceptacion_honorarios: marcador(es) desconocido(s): ${malAc.join(", ")}`);
   for (const [doc, p] of Object.entries(cfg.documentos)) {
     const textos = [p.titulo, p.preambulo, p.cierre, ...p.clausulas.flatMap((c) => [c.titulo, c.texto])];
     const mal = [...new Set(textos.flatMap(placeholdersDesconocidos))];

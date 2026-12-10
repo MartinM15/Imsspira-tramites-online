@@ -139,7 +139,7 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
               const enlace = ultimoEnlace.get(f.id);
               return (
                 <tr key={f.id} className="border-b border-gris/30 align-top">
-                  <td className="px-2 py-2 font-mono">{f.folio}</td>
+                  <td className="px-2 py-2 font-mono"><Link href={`/admin/tramite/${f.id}`} className="underline">{f.folio}</Link></td>
                   <td className="px-2 py-2">{f.nombre}</td>
                   <td className="px-2 py-2">{curp ? <ValorCopiable solicitudId={f.id} campo="curp" valor={curp} /> : "—"}</td>
                   <td className="px-2 py-2">{nss ? <ValorCopiable solicitudId={f.id} campo="nss" valor={nss} /> : "—"}</td>

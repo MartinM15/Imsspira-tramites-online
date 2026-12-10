@@ -21,6 +21,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           Revisión manual{pendientes > 0 && <span className="ml-1 rounded-full bg-red-700 px-2 py-0.5 text-xs text-white">{pendientes}</span>}
         </Link>
         {sesion.rol === "admin" && <Link href="/admin/cuentas" className="hover:underline">Cuentas de pago</Link>}
+        {sesion.rol === "admin" && <Link href="/admin/firma-representante" className="hover:underline">Firma del representante</Link>}
         <form action={cerrarSesion} className="ml-auto flex items-center gap-3 font-normal">
           <span className="text-gris">{sesion.nombre} · {sesion.rol}</span>
           <button className="rounded border border-azul px-3 py-1 font-semibold">Salir</button>

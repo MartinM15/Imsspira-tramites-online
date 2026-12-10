@@ -11,3 +11,4 @@ export * from "./lectura-ine";
 export * from "./datos-adicionales";
 export * from "./plantillas";
 export * from "./documentos";
+export * from "./firma";

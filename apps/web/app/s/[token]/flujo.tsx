@@ -1,16 +1,18 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MENSAJE_INE } from "@imsspira/core/src/lectura-ine";
 import { aceptarConsentimiento, confirmarSubidaIne, prepararSubidaIne, verificarIne } from "./acciones";
 import { FormularioDatos, type ValoresDatos } from "./datos";
 import { TarjetaFoto } from "./foto";
 import { RevisionDocumentos } from "./revision";
+import { AceptacionHonorarios, type DatosAceptacion } from "./honorarios";
+import { FirmaFinal } from "./firma";
 
-export type Paso = "consentimiento" | "ine" | "datos" | "documentos" | "proximos" | "revision" | "pausa";
+export type Paso = "consentimiento" | "ine" | "datos" | "documentos" | "honorarios" | "firma" | "revision" | "pausa";
 
 const ETAPAS = ["Consentimiento", "INE", "Selfie", "Datos", "Revisión", "Honorarios", "Firma"];
-const ETAPA_DE: Record<Paso, number> = { consentimiento: 0, ine: 1, datos: 3, documentos: 4, proximos: 5, revision: 1, pausa: 1 };
+const ETAPA_DE: Record<Paso, number> = { consentimiento: 0, ine: 1, datos: 3, documentos: 4, honorarios: 5, firma: 6, revision: 1, pausa: 1 };
 
 const boton = "min-h-12 w-full rounded-lg px-4 py-3 text-lg font-semibold disabled:opacity-60";
 const botonVerde = `${boton} bg-verde text-white`;
@@ -31,7 +33,7 @@ function Progreso({ actual }: { actual: number }) {
 
 export function Flujo(p: {
   token: string; paso: Paso; nombre: string; textoConsentimiento: string; ineSubida: { frente: boolean; reverso: boolean };
-  datos: ValoresDatos | null; hashDocumentos: string | null; comprobanteSubido: boolean;
+  datos: ValoresDatos | null; hashDocumentos: string | null; comprobanteSubido: boolean; aceptacion: DatosAceptacion | null;
 }) {
   return (
     <>
@@ -48,7 +50,8 @@ export function Flujo(p: {
           </section>
         )}
         {p.paso === "documentos" && p.hashDocumentos && <RevisionDocumentos token={p.token} hash={p.hashDocumentos} datos={p.datos} comprobanteSubido={p.comprobanteSubido} />}
-        {p.paso === "proximos" && <Proximos />}
+        {p.paso === "honorarios" && p.aceptacion && <AceptacionHonorarios token={p.token} a={p.aceptacion} />}
+        {p.paso === "firma" && <FirmaFinal token={p.token} />}
         {p.paso === "revision" && (
           <Aviso titulo="Tu identificación está en revisión">
             Tu asesor revisará tus documentos y te avisará para continuar. No necesitas hacer nada más por ahora.
@@ -108,6 +111,13 @@ function SubidaIne({ token, inicial }: { token: string; inicial: { frente: boole
   const [error, setError] = useState<string>();
   const [aviso, setAviso] = useState<string>();
   const [claveReinicio, setClaveReinicio] = useState(0); // fuerza a las tarjetas a reiniciarse tras un reintento
+  const [seg, setSeg] = useState(0);
+  useEffect(() => {
+    if (!verificando) { setSeg(0); return; }
+    const inicio = Date.now();
+    const t = setInterval(() => setSeg(Math.floor((Date.now() - inicio) / 1000)), 500);
+    return () => clearInterval(t);
+  }, [verificando]);
 
   async function continuar() {
     setVerificando(true);
@@ -143,20 +153,13 @@ function SubidaIne({ token, inicial }: { token: string; inicial: { frente: boole
       {aviso && <p role="alert" className="mt-4 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">{aviso}</p>}
       {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
       <button onClick={continuar} disabled={!subida.frente || !subida.reverso || verificando} className={`${botonVerde} mt-5`}>
-        {verificando ? "Verificando…" : "Continuar"}
+        {verificando ? `Verificando tu INE… ${seg}s` : "Continuar"}
       </button>
-    </section>
-  );
-}
-
-function Proximos() {
-  const faltan = ["Aceptación de honorarios con video", "Firma"];
-  return (
-    <section>
-      <h1 className="text-2xl font-bold">✔ Documentos confirmados</h1>
-      <p className="mt-2 text-sm">Ya revisaste y confirmaste tus documentos. Los últimos pasos se están terminando de preparar:</p>
-      <ul className="mt-3 list-disc pl-5 text-sm text-gris">{faltan.map((f) => <li key={f}>{f}</li>)}</ul>
-      <p className="mt-4 text-sm">Tu asesor te avisará cuando puedas continuar.</p>
+      {verificando && (
+        <p role="status" className="mt-2 text-center text-xs text-gris">
+          Estamos leyendo tu credencial. Normalmente toma pocos segundos{seg > 12 ? "; esta vez está tardando más, no cierres la pantalla" : ""}.
+        </p>
+      )}
     </section>
   );
 }

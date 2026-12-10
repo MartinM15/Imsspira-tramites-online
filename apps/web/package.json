@@ -18,6 +18,8 @@
     "@tesseract.js-data/spa": "^1.0.0",
     "drizzle-orm": "^0.45.4",
     "next": "^16.5.1",
+    "onnxruntime-web": "^1.31.1",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
@@ -28,6 +30,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.0.0",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "tailwindcss": "^4.3.5",

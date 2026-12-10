@@ -246,3 +246,73 @@ export const comprobanteDomicilio = pgTable(
     index().on(t.solicitudId),
   ],
 );
+
+// Cierre del flujo del firmante (migración 0009)
+export const aceptacionHonorarios = pgTable("aceptacion_honorarios", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+  tokenId: uuid("token_id").notNull().unique().references(() => tokenEnlace.id),
+  montoCentavos: bigint("monto_centavos", { mode: "number" }).notNull(),
+  textoHash: text("texto_hash").notNull(),
+  fraseVideo: text("frase_video").notNull(),
+  rutaVideo: text("ruta_video").notNull().unique(),
+  videoBytes: integer("video_bytes").notNull(),
+  videoMime: text("video_mime").notNull(),
+  videoSha256: text("video_sha256").notNull(),
+  videoDuracionMs: integer("video_duracion_ms"),
+  configLegalVersion: text("config_legal_version").notNull(),
+  aceptadoEn: fecha("aceptado_en").notNull().defaultNow(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+});
+
+export const firma = pgTable("firma", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  solicitudId: uuid("solicitud_id").notNull().unique().references(() => solicitud.id),
+  tokenId: uuid("token_id").notNull().unique().references(() => tokenEnlace.id),
+  nombreEscrito: text("nombre_escrito").notNull(),
+  trazo: jsonb("trazo").$type<[number, number][][]>().notNull(),
+  codigoVerificacion: text("codigo_verificacion").notNull().unique(),
+  documentosHash: text("documentos_hash").notNull(),
+  configLegalVersion: text("config_legal_version").notNull(),
+  firmadoEn: fecha("firmado_en").notNull().defaultNow(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+});
+
+export const documentoFirmado = pgTable(
+  "documento_firmado",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+    tipo: text("tipo", { enum: ["prestacion", "compromiso", "constancia"] }).notNull(),
+    ruta: text("ruta").notNull().unique(),
+    sha256: text("sha256").notNull(),
+    bytes: integer("bytes").notNull(),
+    creadoEn: fecha("creado_en").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("un_documento_por_tipo").on(t.solicitudId, t.tipo)],
+);
+
+// Lectura anticipada de la INE (migración 0010)
+export const lecturaIne = pgTable(
+  "lectura_ine",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+    ruta: text("ruta").notNull().unique(),
+    estado: text("estado", { enum: ["procesando", "lista", "error"] }).notNull().default("procesando"),
+    proveedor: text("proveedor"),
+    analisis: jsonb("analisis").$type<{
+      curp: { estado: "exacta" | "aproximada" | "no_encontrada"; distancia: number | null };
+      nombre: { coincidencia: number };
+      vigencia: { anio: number | null; vencida: boolean };
+      textoUtil: boolean;
+    }>(),
+    confianza: numeric("confianza", { mode: "number" }),
+    msTotal: integer("ms_total"),
+    creadoEn: fecha("creado_en").notNull().defaultNow(),
+    terminadoEn: fecha("terminado_en"),
+  },
+  (t) => [index().on(t.solicitudId)],
+);

@@ -148,3 +148,33 @@ export function construirDocumentos(cfg: ConfigLegal, d: DatosDocumento): Record
 export function hashDocumentos(docs: Record<"prestacion" | "compromiso", DocumentoModelo>): string {
   return createHash("sha256").update(JSON.stringify([docs.prestacion, docs.compromiso])).digest("hex");
 }
+
+// ───────────── Aceptación de honorarios (spec §7) ─────────────
+
+export interface AceptacionModelo {
+  titulo: string;
+  parrafos: string[];
+  casilla: string;
+  /** Lo que la persona dice en el video. */
+  fraseVideo: string;
+  montoCentavos: number;
+  versionLegal: string;
+}
+
+export function construirAceptacion(cfg: ConfigLegal, d: DatosDocumento): AceptacionModelo {
+  const v = valoresPlantilla(cfg, d);
+  const a = cfg.aceptacion_honorarios;
+  return {
+    titulo: renderizarPlantilla(a.titulo, v),
+    parrafos: a.parrafos.filter((p) => aplica(cfg, p.solo_si)).map((p) => renderizarPlantilla(p.texto, v)),
+    casilla: renderizarPlantilla(a.casilla, v),
+    fraseVideo: renderizarPlantilla(a.frase_video, v),
+    montoCentavos: d.honorariosCentavos,
+    versionLegal: cfg.version,
+  };
+}
+
+/** Huella del texto exacto que se le mostró: queda guardada junto con el video como evidencia. */
+export function hashAceptacion(a: AceptacionModelo): string {
+  return createHash("sha256").update(JSON.stringify(a)).digest("hex");
+}

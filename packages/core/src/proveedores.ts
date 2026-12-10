@@ -14,7 +14,7 @@ export interface ProveedorOCR {
   leerTexto(imagenes: { frente: Uint8Array; reverso?: Uint8Array }): Promise<TextoLeido | null>;
 }
 
-export type BucketPrivado = "ine" | "selfies" | "videos" | "documentos" | "comprobantes";
+export type BucketPrivado = "ine" | "selfies" | "videos" | "documentos" | "comprobantes" | "configuracion";
 
 export interface AlmacenArchivos {
   /** URL de subida directa y de corta vida: el navegador sube sin pasar por el servidor. */
@@ -22,6 +22,9 @@ export interface AlmacenArchivos {
   /** Metadatos del objeto, o null si no existe. */
   info(bucket: BucketPrivado, ruta: string): Promise<{ bytes: number; mime: string } | null>;
   descargar(bucket: BucketPrivado, ruta: string): Promise<Uint8Array | null>;
+  /** Guarda un archivo generado por el servidor. Falla si ya existe (los documentos firmados no se sobrescriben). */
+  subir(bucket: BucketPrivado, ruta: string, contenido: Uint8Array, mime: string, sobrescribir?: boolean): Promise<void>;
+  borrar(bucket: BucketPrivado, rutas: string[]): Promise<void>;
   /** URL temporal de lectura (para el visor del panel). */
   urlLectura(bucket: BucketPrivado, ruta: string, segundos: number): Promise<string>;
 }

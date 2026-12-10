@@ -10,6 +10,7 @@ export interface EnlaceFirmante {
   nombre: string;
   estado: (typeof solicitud.estado.enumValues)[number];
   estadoEnlace: EstadoEnlace;
+  expira: Date;
 }
 
 /** Busca el enlace por el hash de su token (nunca se guarda ni se registra el token). null si no existe o tiene forma inválida. */
@@ -28,6 +29,7 @@ export async function resolverEnlace(token: string): Promise<EnlaceFirmante | nu
   return {
     tokenId: f.tokenId, solicitudId: f.solicitudId, nombre: f.nombre, estado: f.estado,
     estadoEnlace: estadoEnlace({ expira: f.expira, usadoEn: f.usadoEn, canceladoEn: f.canceladoEn }),
+    expira: f.expira,
   };
 }
 

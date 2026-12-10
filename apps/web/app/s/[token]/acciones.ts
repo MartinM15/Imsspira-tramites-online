@@ -1,12 +1,15 @@
 "use server";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import {
-  analizarTextoIne, CAMPOS_DATOS_ADICIONALES, decidirCotejoIne, hashToken, validarDatosAdicionales, type MotivoIne, type TextoLeido,
+  CAMPOS_DATOS_ADICIONALES, decidirCotejoIne, generarCodigoVerificacion, hashToken, nombreFirmaValido,
+  validarDatosAdicionales, validarTrazo, type MotivoIne,
 } from "@imsspira/core";
 import {
-  comprobanteDomicilio, confirmacionDatos, cotejoIne, consentimiento, datosAdicionales, observacionFirmante, solicitud, verificacionIne,
+  aceptacionHonorarios, comprobanteDomicilio, confirmacionDatos, cotejoIne, consentimiento, datosAdicionales, documentoFirmado, firma,
+  observacionFirmante, solicitud, tokenEnlace, verificacionIne,
 } from "@imsspira/db";
 import { almacen } from "@/lib/almacen";
 import { registrarAuditoria } from "@/lib/auditoria";
@@ -14,8 +17,9 @@ import { bd } from "@/lib/bd";
 import { cifradorApp, contextoCampo, deBytes } from "@/lib/cifrado";
 import { enlaceVigente, excedeLimite } from "@/lib/firmante";
 import { documentosDelTramite } from "@/lib/documentos-datos";
+import { rutaFirmado, sha256 } from "@/lib/firmado-util";
 import { configLegal } from "@/lib/legal";
-import { proveedorOcr } from "@/lib/proveedores";
+import { esperarLectura, iniciarLectura, leerLectura, procesarLectura } from "@/lib/lectura-ine";
 
 // El firmante no tiene sesión: cada acción valida el token (hash, vigencia) y aplica límite de intentos.
 // Estas acciones son endpoints públicos: nunca confiar en nada que no se haya vuelto a verificar aquí.
@@ -31,6 +35,8 @@ export interface RespuestaFirmante {
   motivos?: MotivoIne[];
   /** Errores por campo (formulario de datos adicionales). */
   errores?: Record<string, string>;
+  /** Código de verificación (tras firmar). */
+  codigo?: string;
 }
 
 const ENLACE_INVALIDO = "Este enlace ya no es válido. Pide uno nuevo a tu asesor.";
@@ -109,6 +115,11 @@ export async function confirmarSubidaIne(
     });
     await registrarAuditoria(tx, { usuarioId: null, accion: "ine_subida", solicitudId: e.solicitudId, detalle: { lado, bytes: info.bytes } });
   });
+
+  // El frente trae el nombre y el CURP: se empieza a leer YA, mientras la persona toma la foto del reverso.
+  if (lado === "frente" && (await iniciarLectura(e.solicitudId, ruta))) {
+    after(() => procesarLectura(e.solicitudId, ruta).catch((err) => console.error("lectura anticipada falló:", err)));
+  }
   return { ok: true };
 }
 
@@ -120,6 +131,7 @@ export async function verificarIne(token: string): Promise<RespuestaFirmante> {
   if (!e || e.estado !== "abierta") return { error: ENLACE_INVALIDO };
   if (await excedeLimite(claveLimite(token), "firmante_verificar", 8, 60)) return { error: DEMASIADOS };
 
+  const t0 = Date.now();
   const db = bd();
   const imagenes = await db.select({ lado: verificacionIne.lado, ruta: verificacionIne.ruta }).from(verificacionIne)
     .where(and(eq(verificacionIne.solicitudId, e.solicitudId), isNull(verificacionIne.reemplazadaEn)));
@@ -127,28 +139,24 @@ export async function verificarIne(token: string): Promise<RespuestaFirmante> {
   const reverso = imagenes.find((i) => i.lado === "reverso");
   if (!frente || !reverso) return { error: "Falta subir el frente o el reverso de tu INE." };
 
-  const [s] = await db.select({ nombre: solicitud.nombre, curp: solicitud.curpCifrado }).from(solicitud).where(eq(solicitud.id, e.solicitudId));
-  if (!s) return { error: ENLACE_INVALIDO };
-  const curp = cifradorApp().descifrar(deBytes(s.curp), "datos", contextoCampo(e.solicitudId, "curp"));
-  const prellenado = { nombre: s.nombre, curp };
-
-  // 1) Lectura. Si no hay lector o falla, no se bloquea al cliente: una persona lo revisa.
-  const proveedor = proveedorOcr(prellenado);
-  let proveedorUsado = proveedor?.nombre ?? "ninguno";
-  let lectura: TextoLeido | null = null;
-  if (proveedor) {
-    try {
-      const bytes = proveedor.nombre === "simulado" ? new Uint8Array() : await almacen.descargar("ine", frente.ruta);
-      if (!bytes) return { error: "No se pudo leer la imagen. Vuelve a subirla." };
-      lectura = await proveedor.leerTexto({ frente: bytes });
-    } catch (err) {
-      console.error("OCR falló:", err instanceof Error ? err.message : err);
-      proveedorUsado = `${proveedor.nombre}_error`;
-    }
+  // 1) La lectura del frente normalmente ya terminó (se inició al subirlo). Si no existe, se hace aquí; si sigue en
+  //    proceso, se espera un tope razonable y, si no llega, una persona lo revisa.
+  let origen: "anticipada" | "espera" | "en_linea" = "anticipada";
+  let fila = await leerLectura(frente.ruta);
+  if (!fila) {
+    origen = "en_linea";
+    if (await iniciarLectura(e.solicitudId, frente.ruta)) await procesarLectura(e.solicitudId, frente.ruta);
+    fila = await leerLectura(frente.ruta);
+  } else if (fila.estado === "procesando") {
+    origen = "espera";
+    fila = await esperarLectura(frente.ruta, 25_000);
   }
+  const lista = fila && fila.estado === "lista" ? fila : null;
+  const analisis = lista?.analisis ?? null;
+  const proveedorUsado = lista?.proveedor ?? (fila ? `${fila.proveedor ?? "ocr"}_tiempo` : "ninguno");
+  const confianza = lista?.confianza ?? null;
 
-  // 2) Análisis: ¿se leen el CURP y el nombre capturados? ¿la INE está vigente?
-  const analisis = lectura ? analizarTextoIne(lectura.texto, prellenado) : null;
+  // 2) Veredicto sobre el análisis: ¿se leen el CURP y el nombre capturados? ¿la INE está vigente?
   const decision = analisis ? decidirCotejoIne(analisis) : { resultado: "revision_manual" as const, motivos: [] as MotivoIne[] };
 
   const [{ previos } = { previos: 0 }] = await db.select({ previos: count() }).from(cotejoIne).where(eq(cotejoIne.solicitudId, e.solicitudId));
@@ -170,10 +178,11 @@ export async function verificarIne(token: string): Promise<RespuestaFirmante> {
     await registrarAuditoria(tx, {
       usuarioId: null, accion: "ine_cotejada", solicitudId: e.solicitudId,
       // Sin el texto leído, el nombre ni el CURP: solo el veredicto y por qué.
-      detalle: { resultado, intento, proveedor: proveedorUsado, motivos: decision.motivos, confianzaOcr: lectura ? Math.round(lectura.confianza * 100) / 100 : null },
+      detalle: { resultado, intento, proveedor: proveedorUsado, motivos: decision.motivos, confianzaOcr: confianza },
     });
   });
 
+  console.log(JSON.stringify({ evento: "ine_verificar", origen, resultado, proveedor: proveedorUsado, ms_total: Date.now() - t0 }));
   if (resultado === "rechazado") return { ok: true, resultado: "reintento", intentosRestantes: MAX_INTENTOS - intento, motivos: decision.motivos };
   return { ok: true, resultado };
 }
@@ -298,4 +307,143 @@ export async function confirmarSubidaComprobante(token: string, ruta: string, ni
     await registrarAuditoria(tx, { usuarioId: null, accion: "comprobante_subido", solicitudId: e.solicitudId, detalle: { bytes: info.bytes } });
   });
   return { ok: true };
+}
+
+/* ───────────── Paso 6: aceptación de honorarios con video ───────────── */
+
+const MIMES_VIDEO = ["video/webm", "video/mp4", "video/quicktime"] as const;
+const EXT_VIDEO: Record<string, string> = { "video/webm": "webm", "video/mp4": "mp4", "video/quicktime": "mov" };
+const RE_RUTA_VIDEO = /^[0-9a-f-]{36}\/aceptacion-[0-9a-f-]{36}\.(webm|mp4|mov)$/;
+const VIDEO_MIN_BYTES = 30_000;
+const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
+
+export async function prepararSubidaVideo(token: string, mime: string): Promise<RespuestaFirmante> {
+  const e = await enlaceVigente(token);
+  if (!e || e.estado !== "datos_confirmados") return { error: ENLACE_INVALIDO };
+  if (!(MIMES_VIDEO as readonly string[]).includes(mime)) return { error: "Tu navegador grabó el video en un formato no admitido." };
+  if (await excedeLimite(claveLimite(token), "firmante_video", 8, 60)) return { error: DEMASIADOS };
+  const ruta = `${e.solicitudId}/aceptacion-${randomUUID()}.${EXT_VIDEO[mime]}`;
+  try {
+    const { url } = await almacen.urlSubida("videos", ruta);
+    return { url, ruta };
+  } catch (err) {
+    console.error("prepararSubidaVideo falló:", err instanceof Error ? err.message : err);
+    return { error: "No se pudo preparar la subida. Inténtalo de nuevo." };
+  }
+}
+
+/**
+ * Registra la aceptación: casilla marcada, la huella del texto EXACTO que se le mostró y el video (con su huella SHA-256).
+ * Si el monto o el texto cambiaron desde que los vio, se rechaza para que los lea de nuevo.
+ */
+export async function aceptarHonorarios(
+  token: string, x: { ruta: string; mime: string; duracionMs: number; casilla: boolean; hashTexto: string },
+): Promise<RespuestaFirmante> {
+  const e = await enlaceVigente(token);
+  if (!e || e.estado !== "datos_confirmados") return { error: ENLACE_INVALIDO };
+  if (await excedeLimite(claveLimite(token), "firmante_aceptar", 8, 60)) return { error: DEMASIADOS };
+  if (x.casilla !== true) return { error: "Marca la casilla para aceptar." };
+  if (!RE_RUTA_VIDEO.test(x.ruta) || !x.ruta.startsWith(`${e.solicitudId}/aceptacion-`)) return { error: "Archivo inválido." };
+  if (!(MIMES_VIDEO as readonly string[]).includes(x.mime)) return { error: "Formato de video no admitido." };
+  const ms = Math.round(Number(x.duracionMs));
+  if (!Number.isFinite(ms) || ms < 3000 || ms > 30_000) return { error: "El video debe durar entre 3 y 30 segundos." };
+
+  const d = await documentosDelTramite(e.solicitudId);
+  if (!d) return { error: "Faltan tus datos." };
+  if (d.hashAceptacion !== x.hashTexto) return { error: "El monto o el texto cambiaron. Vuelve a leerlos antes de aceptar." };
+
+  const info = await almacen.info("videos", x.ruta);
+  if (!info || info.mime !== x.mime) return { error: "No encontramos el video subido. Inténtalo de nuevo." };
+  if (info.bytes < VIDEO_MIN_BYTES || info.bytes > VIDEO_MAX_BYTES) return { error: "El video no es válido. Vuelve a grabarlo." };
+  const bytes = await almacen.descargar("videos", x.ruta);
+  if (!bytes) return { error: "No se pudo leer el video. Inténtalo de nuevo." };
+
+  const { ip, userAgent } = await datosPeticion();
+  await bd().transaction(async (tx) => {
+    await tx.insert(aceptacionHonorarios).values({
+      solicitudId: e.solicitudId, tokenId: e.tokenId, montoCentavos: d.honorarios.numero, textoHash: d.hashAceptacion,
+      fraseVideo: d.aceptacion.fraseVideo, rutaVideo: x.ruta, videoBytes: info.bytes, videoMime: x.mime, videoSha256: sha256(bytes),
+      videoDuracionMs: ms, configLegalVersion: configLegal.version, ip, userAgent,
+    }).onConflictDoNothing();
+    await tx.update(solicitud).set({ estado: "honorarios_aceptados" })
+      .where(and(eq(solicitud.id, e.solicitudId), eq(solicitud.estado, "datos_confirmados")));
+    await registrarAuditoria(tx, {
+      usuarioId: null, accion: "honorarios_aceptados", solicitudId: e.solicitudId,
+      detalle: { tokenId: e.tokenId, montoCentavos: d.honorarios.numero, textoHash: d.hashAceptacion, videoSha256: sha256(bytes) },
+    });
+  });
+  return { ok: true };
+}
+
+/* ───────────── Paso 7: firma única y documentos finales ───────────── */
+
+/**
+ * Firma: valida el nombre escrito y el trazo, comprueba que los documentos no cambiaron desde que los confirmó, genera
+ * los tres PDF finales, los guarda con su huella y deja el trámite en "firmada" con el enlace usado.
+ */
+export async function firmar(token: string, entrada: { nombreEscrito: string; trazo: unknown }): Promise<RespuestaFirmante> {
+  const e = await enlaceVigente(token);
+  if (!e || e.estado !== "honorarios_aceptados") return { error: ENLACE_INVALIDO };
+  if (await excedeLimite(claveLimite(token), "firmante_firmar", 6, 60)) return { error: DEMASIADOS };
+
+  const nombreEscrito = String(entrada?.nombreEscrito ?? "").trim().replace(/\s+/g, " ");
+  const t = validarTrazo(entrada?.trazo);
+  if (!t.ok) return { error: t.error };
+
+  const db = bd();
+  const [s] = await db.select({ nombre: solicitud.nombre }).from(solicitud).where(eq(solicitud.id, e.solicitudId));
+  if (!s) return { error: ENLACE_INVALIDO };
+  if (!nombreFirmaValido(nombreEscrito, s.nombre)) return { error: "Escribe tu nombre completo, tal como aparece en tu INE." };
+
+  const [conf] = await db.select().from(confirmacionDatos).where(eq(confirmacionDatos.tokenId, e.tokenId));
+  const [acept] = await db.select().from(aceptacionHonorarios).where(eq(aceptacionHonorarios.tokenId, e.tokenId));
+  if (!conf || !acept) return { error: "Faltan pasos por completar." };
+  const vista = await documentosDelTramite(e.solicitudId);
+  if (!vista || vista.hash !== conf.documentosHash) return { error: "Tus documentos cambiaron desde que los confirmaste. Tu asesor te ayudará a revisarlos de nuevo." };
+
+  const { ip, userAgent } = await datosPeticion();
+  const firmadoEn = new Date();
+  const codigo = generarCodigoVerificacion();
+
+  type Finales = Awaited<ReturnType<(typeof import("@/lib/firmado"))["generarDocumentosFirmados"]>>;
+  let finales: Finales | undefined;
+  const subidas: string[] = [];
+  try {
+    // react-pdf y qrcode pesan: solo se cargan al firmar, no al arrancar cada acción del firmante.
+    const { generarDocumentosFirmados } = await import("@/lib/firmado");
+    finales = await generarDocumentosFirmados({
+      solicitudId: e.solicitudId, firmadoEn, codigo, nombreEscrito, trazo: t.trazo, aceptadoEn: acept.aceptadoEn,
+      videoSha256: acept.videoSha256, ip, dispositivo: userAgent,
+    });
+    for (const doc of finales.documentos) {
+      const ruta = rutaFirmado(e.solicitudId, doc.tipo);
+      await almacen.subir("documentos", ruta, doc.pdf, "application/pdf");
+      subidas.push(ruta);
+    }
+    await db.transaction(async (tx) => {
+      const [actual] = await tx.select({ estado: solicitud.estado }).from(solicitud).where(eq(solicitud.id, e.solicitudId)).for("update");
+      if (actual?.estado !== "honorarios_aceptados") throw new Error("estado_cambio");
+      await tx.insert(firma).values({
+        solicitudId: e.solicitudId, tokenId: e.tokenId, nombreEscrito, trazo: t.trazo, codigoVerificacion: codigo,
+        documentosHash: conf.documentosHash, configLegalVersion: configLegal.version, firmadoEn, ip, userAgent,
+      });
+      for (const doc of finales!.documentos) {
+        await tx.insert(documentoFirmado).values({
+          solicitudId: e.solicitudId, tipo: doc.tipo, ruta: rutaFirmado(e.solicitudId, doc.tipo), sha256: doc.sha256, bytes: doc.pdf.byteLength,
+        });
+      }
+      await tx.update(tokenEnlace).set({ usadoEn: firmadoEn }).where(eq(tokenEnlace.id, e.tokenId));
+      await tx.update(solicitud).set({ estado: "firmada" }).where(eq(solicitud.id, e.solicitudId));
+      await registrarAuditoria(tx, {
+        usuarioId: null, accion: "documentos_firmados", solicitudId: e.solicitudId,
+        detalle: { tokenId: e.tokenId, codigo, hashes: Object.fromEntries(finales!.documentos.map((doc) => [doc.tipo, doc.sha256])) },
+      });
+    });
+  } catch (err) {
+    // Si algo falló después de subir, se retiran los archivos para no dejar documentos sin registro.
+    if (subidas.length) await almacen.borrar("documentos", subidas).catch(() => {});
+    console.error("firmar falló:", err instanceof Error ? err.message : err);
+    return { error: "No se pudo completar la firma. Inténtalo de nuevo; si persiste, avisa a tu asesor." };
+  }
+  return { ok: true, codigo };
 }

@@ -8,8 +8,9 @@ const MB = 1024 * 1024;
 const BUCKETS = [
   { id: "ine", limite: 10 * MB, tipos: ["image/jpeg", "image/png", "image/webp"] },
   { id: "selfies", limite: 10 * MB, tipos: ["image/jpeg", "image/png", "image/webp"] },
-  { id: "videos", limite: 50 * MB, tipos: ["video/webm", "video/mp4"] }, // 50 MB = tope del plan gratuito
+  { id: "videos", limite: 50 * MB, tipos: ["video/webm", "video/mp4", "video/quicktime"] }, // 50 MB = tope del plan gratuito
   { id: "documentos", limite: 20 * MB, tipos: ["application/pdf"] },
+  { id: "configuracion", limite: 2 * MB, tipos: ["image/png"] }, // firma del representante legal
   { id: "comprobantes", limite: 10 * MB, tipos: ["image/jpeg", "image/png", "image/webp"] }, // comprobante de domicilio
 ];
 
@@ -19,7 +20,17 @@ if (!Array.isArray(existentes)) throw new Error("No se pudo listar buckets: " + 
 const por = new Map(existentes.map((b) => [b.id, b]));
 
 for (const b of BUCKETS) {
-  if (por.has(b.id)) { console.log("ya existe:", b.id, por.get(b.id).public ? "⚠ PÚBLICO" : "(privado)"); continue; }
+  if (por.has(b.id)) {
+    const e = por.get(b.id);
+    const mismos = e.file_size_limit === b.limite && [...(e.allowed_mime_types ?? [])].sort().join() === [...b.tipos].sort().join();
+    if (!mismos) {
+      const u = await fetch(`${base}/storage/v1/bucket/${b.id}`, {
+        method: "PUT", headers: h, body: JSON.stringify({ public: false, file_size_limit: b.limite, allowed_mime_types: b.tipos }),
+      });
+      console.log(u.ok ? "actualizado:" : `ERROR ${u.status}:`, b.id, u.ok ? "(tipos y límite al día)" : await u.text());
+    } else console.log("ya existe:", b.id, e.public ? "⚠ PÚBLICO" : "(privado)");
+    continue;
+  }
   const r = await fetch(`${base}/storage/v1/bucket`, {
     method: "POST", headers: h,
     body: JSON.stringify({ id: b.id, name: b.id, public: false, file_size_limit: b.limite, allowed_mime_types: b.tipos }),

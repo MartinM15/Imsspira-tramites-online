@@ -1,6 +1,8 @@
 import "server-only";
 import { eq } from "drizzle-orm";
-import { construirDocumentos, hashDocumentos, type DatosAdicionales, type DatosDocumento } from "@imsspira/core";
+import {
+  construirAceptacion, construirDocumentos, hashAceptacion, hashDocumentos, type DatosAdicionales, type DatosDocumento,
+} from "@imsspira/core";
 import { datosAdicionales, secretoCliente, solicitud } from "@imsspira/db";
 import { bd } from "./bd";
 import { cifradorApp, contextoCampo, deBytes } from "./cifrado";
@@ -30,5 +32,10 @@ export async function documentosDelTramite(solicitudId: string, fechaFirma: Date
     adicionales, fechaFirma,
   };
   const docs = construirDocumentos(configLegal, datos);
-  return { folio: s.folio, nombre: s.nombre, docs, hash: hashDocumentos(docs) };
+  const aceptacion = construirAceptacion(configLegal, datos);
+  return {
+    folio: s.folio, nombre: s.nombre, curp: datos.curp, docs, hash: hashDocumentos(docs),
+    aceptacion, hashAceptacion: hashAceptacion(aceptacion),
+    honorarios: { numero: datos.honorariosCentavos },
+  };
 }

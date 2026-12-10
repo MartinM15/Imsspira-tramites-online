@@ -1,8 +1,8 @@
 import "server-only";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Document, Font, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { marca, type DocumentoModelo } from "@imsspira/core";
+import { Document, Font, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
+import { formatearCodigo, marca, trazoAPath, type DocumentoModelo, type Trazo } from "@imsspira/core";
 
 // Sin partición silábica: en contratos se lee mejor y evita cortes raros en nombres propios.
 Font.registerHyphenationCallback((palabra) => [palabra]);
@@ -28,10 +28,23 @@ const e = StyleSheet.create({
   firma: { width: "44%", alignItems: "center" },
   linea: { width: "100%", borderTopWidth: 1, borderTopColor: "#1a1a1a", marginBottom: 3 },
   pie: { position: "absolute", bottom: 26, left: 48, right: 48, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: marca.gris },
+  trazoCaja: { width: "100%", height: 54, justifyContent: "flex-end", alignItems: "center" },
+  sello: { marginTop: 18, borderWidth: 1, borderColor: marca.verde, borderRadius: 3, padding: 7, fontSize: 8, color: "#333" },
+  selloTitulo: { fontFamily: "Helvetica-Bold", color: marca.verde, marginBottom: 2 },
   marcaAgua: { position: "absolute", top: 330, left: 40, fontSize: 96, fontFamily: "Helvetica-Bold", color: "#ececec", transform: "rotate(-35deg)" },
 });
 
-export function DocumentoPdf({ modelo, folio, firmanteNombre }: { modelo: DocumentoModelo; folio: string; firmanteNombre: string }) {
+/** Datos que se agregan al documento FINAL: la firma del cliente, la del representante y el sello de evidencia. */
+export interface FirmaEnPdf {
+  trazo: Trazo;
+  nombreEscrito: string;
+  firmaRepresentante: Buffer | null;
+  codigo: string;
+  firmadoEn: string; // ya formateado (zona de México)
+  url: string; // dirección de verificación
+}
+
+export function DocumentoPdf({ modelo, folio, firmanteNombre, firma }: { modelo: DocumentoModelo; folio: string; firmanteNombre: string; firma?: FirmaEnPdf }) {
   return (
     <Document title={modelo.titulo} author="IMSSPIRA" subject={`Folio ${folio}`}>
       <Page size="LETTER" style={e.pagina}>
@@ -63,15 +76,116 @@ export function DocumentoPdf({ modelo, folio, firmanteNombre }: { modelo: Docume
             {c.texto}
           </Text>
         ))}
+        <View wrap={false}>
         <Text style={[e.parrafo, { marginTop: 4 }]}>{modelo.cierre}</Text>
 
-        <View style={e.firmas} wrap={false}>
-          <View style={e.firma}><View style={e.linea} /><Text style={e.negrita}>EL CLIENTE</Text><Text>{firmanteNombre}</Text></View>
-          <View style={e.firma}><View style={e.linea} /><Text style={e.negrita}>IMSSPIRA</Text><Text>Representante legal</Text></View>
+        <View style={e.firmas}>
+          <View style={e.firma}>
+            <View style={e.trazoCaja}>
+              {firma && (
+                <Svg viewBox="0 0 600 240" style={{ width: 140, height: 56 }}>
+                  <Path d={trazoAPath(firma.trazo, 600, 240)} stroke={marca.azul} strokeWidth={5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                </Svg>
+              )}
+            </View>
+            <View style={e.linea} /><Text style={e.negrita}>EL CLIENTE</Text><Text>{firma?.nombreEscrito ?? firmanteNombre}</Text>
+          </View>
+          <View style={e.firma}>
+            <View style={e.trazoCaja}>
+              {/* eslint-disable-next-line jsx-a11y/alt-text -- Image de react-pdf */}
+              {firma?.firmaRepresentante && <Image src={firma.firmaRepresentante} style={{ height: 52, objectFit: "contain" }} />}
+            </View>
+            <View style={e.linea} /><Text style={e.negrita}>IMSSPIRA</Text><Text>Representante legal</Text>
+          </View>
+        </View>
+
+        {firma && (
+          <View style={e.sello}>
+            <Text style={e.selloTitulo}>Documento firmado electrónicamente</Text>
+            <Text>Firmado el {firma.firmadoEn} · Folio {folio} · Código de verificación {formatearCodigo(firma.codigo)}</Text>
+            <Text>Verifica su autenticidad en {firma.url}</Text>
+          </View>
+        )}
         </View>
 
         <View style={e.pie} fixed>
           <Text>Folio {folio} · Versión legal {modelo.versionLegal}{modelo.borrador ? " · BORRADOR" : ""}</Text>
+          <Text render={({ pageNumber, totalPages }) => `Página ${pageNumber} de ${totalPages}`} />
+        </View>
+      </Page>
+    </Document>
+  );
+}
+
+const k = StyleSheet.create({
+  fila: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: "#cfcfcf", paddingVertical: 5 },
+  et: { width: "34%", color: marca.gris },
+  va: { width: "66%", fontFamily: "Helvetica-Bold" },
+  hash: { width: "66%", fontFamily: "Courier", fontSize: 7.5 },
+});
+
+export interface DatosConstancia {
+  folio: string;
+  nombre: string;
+  curp: string;
+  firmadoEn: string;
+  codigo: string;
+  urlVerificacion: string;
+  qr: string; // data URL (PNG)
+  versionLegal: string;
+  monto: string;
+  aceptadoEn: string;
+  videoSha256: string;
+  documentos: { etiqueta: string; sha256: string }[];
+  ip: string | null;
+  dispositivo: string | null;
+  borrador: boolean;
+}
+
+/** Comprobante del acto de firma: reúne la evidencia y las huellas para poder verificar los documentos. */
+export function ConstanciaPdf({ c }: { c: DatosConstancia }) {
+  const filas: [string, string, boolean?][] = [
+    ["Folio", c.folio], ["Firmante", c.nombre], ["CURP", c.curp], ["Fecha y hora de firma", c.firmadoEn],
+    ["Código de verificación", formatearCodigo(c.codigo)], ["Versión de la configuración legal", c.versionLegal],
+    ["Honorarios aceptados", c.monto], ["Aceptación (casilla y video)", c.aceptadoEn],
+    ["SHA-256 del video", c.videoSha256, true],
+    ...c.documentos.map((d) => [`SHA-256 ${d.etiqueta}`, d.sha256, true] as [string, string, boolean]),
+    ["Dirección IP", c.ip ?? "No disponible"], ["Dispositivo", c.dispositivo ?? "No disponible"],
+  ];
+  return (
+    <Document title="Constancia de firma electrónica" author="IMSSPIRA" subject={`Folio ${c.folio}`}>
+      <Page size="LETTER" style={e.pagina}>
+        {c.borrador && <Text fixed style={e.marcaAgua}>BORRADOR</Text>}
+        <View style={e.encabezado} fixed>
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- Image de react-pdf */}
+          <Image src={logoPng()} style={e.logo} />
+          <Text style={e.eslogan}>{marca.eslogan}</Text>
+        </View>
+        <Text style={e.titulo}>CONSTANCIA DE FIRMA ELECTRÓNICA</Text>
+        <Text style={e.parrafo}>
+          Esta constancia acredita que la persona indicada firmó electrónicamente los documentos que se listan, y reúne las huellas
+          que permiten comprobar que no han sido modificados.
+        </Text>
+        <View>
+          {filas.map(([et, va, esHash]) => (
+            <View key={et} style={k.fila} wrap={false}>
+              <Text style={k.et}>{et}</Text>
+              <Text style={esHash ? k.hash : k.va}>{va}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 20 }} wrap={false}>
+          <Image src={c.qr} style={{ width: 96, height: 96 }} />
+          <View style={{ marginLeft: 14, flex: 1 }}>
+            <Text style={e.negrita}>Verifica estos documentos</Text>
+            <Text>Escanea el código o visita {c.urlVerificacion}</Text>
+            <Text style={{ marginTop: 4, color: marca.gris }}>
+              Ahí puedes subir tu PDF y comprobar que su huella coincide con la registrada el día de la firma.
+            </Text>
+          </View>
+        </View>
+        <View style={e.pie} fixed>
+          <Text>Folio {c.folio} · Versión legal {c.versionLegal}{c.borrador ? " · BORRADOR" : ""}</Text>
           <Text render={({ pageNumber, totalPages }) => `Página ${pageNumber} de ${totalPages}`} />
         </View>
       </Page>

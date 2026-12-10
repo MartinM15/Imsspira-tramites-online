@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-10b-borrador",
+  "version": "2026-12-11-borrador",
   "vigente_desde": "2026-12-09",
   "revisado_por_abogado": false,
   "empresa": {
@@ -145,5 +145,28 @@
       ],
       "cierre": "Reconozco que he leído este compromiso y que el monto de los honorarios fue calculado con el saldo indicado."
     }
+  },
+  "aceptacion_honorarios": {
+    "titulo": "ACEPTACIÓN DE HONORARIOS",
+    "parrafos": [
+      {
+        "texto": "Yo, {{NOMBRE}}, con CURP {{CURP}}, acepto y me obligo a pagar a {{RAZON_SOCIAL}} la cantidad de {{HONORARIOS}} ({{HONORARIOS_LETRA}}) por concepto de honorarios de asesoría y gestoría de mi trámite de retiro por desempleo."
+      },
+      {
+        "texto": "El pago lo realizaré en una sola exhibición, {{MOMENTO_PAGO}}."
+      },
+      {
+        "texto": "{{TEXTO_CUENTA}} Solicitaré mi recibo por el pago realizado."
+      },
+      {
+        "texto": "Entiendo que el trámite ante el IMSS y la AFORE es gratuito, y que este pago corresponde exclusivamente a los servicios de asesoría y gestoría de IMSSPIRA."
+      },
+      {
+        "texto": "Si no cumplo el pago en el plazo señalado, IMSSPIRA se reserva el derecho de exigir la cantidad adeudada, con los intereses moratorios pactados en el contrato ({{INTERES}}), y de ejercer las acciones legales para su cobro.",
+        "solo_si": "interes"
+      }
+    ],
+    "casilla": "He leído y acepto pagar la cantidad indicada en los términos anteriores.",
+    "frase_video": "Yo, {{NOMBRE}}, acepto pagar {{HONORARIOS}} a IMSSPIRA."
   }
 }

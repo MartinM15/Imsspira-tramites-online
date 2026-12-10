@@ -10,6 +10,8 @@ const sql5 = leer("0005_firmante_ine.sql");
 const sql6 = leer("0006_datos_adicionales.sql");
 const sql7 = leer("0007_confirmacion_datos.sql");
 const sql8 = leer("0008_comprobante_domicilio.sql");
+const sql9 = leer("0009_firma.sql");
+const sql10 = leer("0010_lectura_ine.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -41,6 +43,8 @@ beforeAll(async () => {
   await db.exec(sql6);
   await db.exec(sql7);
   await db.exec(sql8);
+  await db.exec(sql9);
+  await db.exec(sql10);
   await db.exec(`insert into usuario_panel (id, nombre, rol) values ('${ASESOR}','Asesor Uno','asesor'),('${ADMIN}','Admin','admin');`);
   const c = await db.query<{ id: string }>(
     `insert into cuenta_pago (banco, clabe, beneficiario) values ('BBVA','012345678901234567','IMSSPIRA') returning id`,
@@ -397,6 +401,91 @@ describe("0008: comprobante de domicilio", () => {
     const r = await db.query(`select relrowsecurity from pg_class where relname = 'comprobante_domicilio'`);
     expect((r.rows[0] as { relrowsecurity: boolean }).relrowsecurity).toBe(true);
     const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = 'comprobante_domicilio' and grantee in ('anon','authenticated')`);
+    expect(g.rows).toEqual([]);
+  });
+});
+
+describe("0009: aceptación, firma y documentos firmados", () => {
+  const hex = (c: string) => c.repeat(64);
+  async function enlace(sol: string) {
+    const r = await db.query<{ id: string }>(
+      `insert into token_enlace (solicitud_id, token_hash, creado_por, expira_en) values ($1,$2,$3, now() + interval '72 hours') returning id`,
+      [sol, Array.from({ length: 64 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join(""), ASESOR],
+    );
+    return r.rows[0]!.id;
+  }
+  const acepta = (sol: string, tok: string, extra: { mime?: string; ms?: number; monto?: number } = {}) =>
+    db.query(
+      `insert into aceptacion_honorarios (solicitud_id, token_id, monto_centavos, texto_hash, frase_video, ruta_video, video_bytes, video_mime, video_sha256, video_duracion_ms, config_legal_version)
+       values ($1,$2,$3,$4,'Yo acepto',$5,100000,$6,$7,$8,'v1')`,
+      [sol, tok, extra.monto ?? 900000, hex("a"), `${sol}/v-${tok}.webm`, extra.mime ?? "video/webm", hex("b"), extra.ms ?? 8000],
+    );
+  const firmar = (sol: string, tok: string, codigo = "ABCDEFGHJK", nombre = "Ana Pérez López") =>
+    db.query(`insert into firma (solicitud_id, token_id, nombre_escrito, trazo, codigo_verificacion, documentos_hash, config_legal_version) values ($1,$2,$3,'[[[0.1,0.2],[0.3,0.4]]]',$4,$5,'v1')`, [sol, tok, nombre, codigo, hex("c")]);
+
+  it("la aceptación valida monto, tipo y duración del video, y no se edita", async () => {
+    const sol = await nuevaSolicitud();
+    const tok = await enlace(sol);
+    await expect(acepta(sol, tok, { monto: 0 })).rejects.toThrow();
+    await expect(acepta(sol, tok, { mime: "video/avi" })).rejects.toThrow();
+    await expect(acepta(sol, tok, { ms: 200 })).rejects.toThrow();
+    await acepta(sol, tok);
+    await expect(acepta(sol, tok)).rejects.toThrow(); // una por enlace
+    await expect(db.query(`update aceptacion_honorarios set monto_centavos = 1 where token_id = $1`, [tok])).rejects.toThrow(/solo inserción/);
+  });
+  it("la firma: una por trámite, código con alfabeto válido y único, y no se edita", async () => {
+    const sol = await nuevaSolicitud();
+    const tok = await enlace(sol);
+    await expect(firmar(sol, tok, "ABCDEFGH0K")).rejects.toThrow(); // 0 no existe en el alfabeto
+    await expect(firmar(sol, tok, "ABCDE")).rejects.toThrow();
+    await expect(firmar(sol, tok, "ABCDEFGHJK", "Ana")).rejects.toThrow(); // nombre muy corto
+    await firmar(sol, tok);
+    await db.query(`update token_enlace set usado_en = now() where id = $1`, [tok]); // al firmar, el enlace queda usado
+    const tok2 = await enlace(sol);
+    await expect(firmar(sol, tok2, "KJHGFEDCBA")).rejects.toThrow(); // segunda firma del mismo trámite
+    const sol2 = await nuevaSolicitud();
+    const tok3 = await enlace(sol2);
+    await expect(firmar(sol2, tok3)).rejects.toThrow(); // código repetido
+    await expect(db.query(`update firma set nombre_escrito = 'Otra persona' where solicitud_id = $1`, [sol])).rejects.toThrow(/solo inserción/);
+    await expect(db.query(`delete from firma where solicitud_id = $1`, [sol])).rejects.toThrow(/solo inserción/);
+  });
+  it("documento_firmado: un documento por tipo, huella válida, inmutable", async () => {
+    const sol = await nuevaSolicitud();
+    const doc = (tipo: string, ruta: string, sha = hex("d")) =>
+      db.query(`insert into documento_firmado (solicitud_id, tipo, ruta, sha256, bytes) values ($1,$2,$3,$4,1000)`, [sol, tipo, ruta, sha]);
+    await expect(doc("otro", `${sol}/x.pdf`)).rejects.toThrow();
+    await expect(doc("prestacion", `${sol}/p.pdf`, "no-es-hash")).rejects.toThrow();
+    await doc("prestacion", `${sol}/p.pdf`);
+    await expect(doc("prestacion", `${sol}/p2.pdf`)).rejects.toThrow();
+    await doc("compromiso", `${sol}/c.pdf`);
+    await doc("constancia", `${sol}/k.pdf`);
+    await expect(db.query(`delete from documento_firmado where solicitud_id = $1`, [sol])).rejects.toThrow(/solo inserción/);
+  });
+  it("tienen RLS y no dan permisos a la API pública", async () => {
+    const t = ["aceptacion_honorarios", "firma", "documento_firmado"];
+    const r = await db.query(`select relrowsecurity from pg_class where relname = any($1)`, [t]);
+    expect(r.rows.every((x) => (x as { relrowsecurity: boolean }).relrowsecurity)).toBe(true);
+    const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = any($1) and grantee in ('anon','authenticated')`, [t]);
+    expect(g.rows).toEqual([]);
+  });
+});
+
+describe("0010: lectura anticipada de la INE", () => {
+  it("una lectura por imagen, con estado y confianza válidos", async () => {
+    const sol = await nuevaSolicitud();
+    const ins = (ruta: string, extra = "") => db.query(`insert into lectura_ine (solicitud_id, ruta ${extra ? "," + extra.split("=")[0] : ""}) values ($1,$2 ${extra ? "," + extra.split("=")[1] : ""})`, [sol, ruta]);
+    await ins(`${sol}/f1.jpg`);
+    await expect(ins(`${sol}/f1.jpg`)).rejects.toThrow(); // misma imagen, una sola lectura
+    await expect(ins(`${sol}/f2.jpg`, "estado='raro'")).rejects.toThrow();
+    await expect(ins(`${sol}/f3.jpg`, "confianza=1.5")).rejects.toThrow();
+    const r = await db.query(`select estado from lectura_ine where ruta = $1`, [`${sol}/f1.jpg`]);
+    expect((r.rows[0] as { estado: string }).estado).toBe("procesando"); // por defecto
+    await db.query(`update lectura_ine set estado = 'lista', analisis = '{"textoUtil":true}', terminado_en = now() where ruta = $1`, [`${sol}/f1.jpg`]);
+  });
+  it("tiene RLS y no da permisos a la API pública", async () => {
+    const r = await db.query(`select relrowsecurity from pg_class where relname = 'lectura_ine'`);
+    expect((r.rows[0] as { relrowsecurity: boolean }).relrowsecurity).toBe(true);
+    const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = 'lectura_ine' and grantee in ('anon','authenticated')`);
     expect(g.rows).toEqual([]);
   });
 });
