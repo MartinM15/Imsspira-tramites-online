@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { aliasedTable, and, desc, eq, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
 import { estadoEnlace, formatoMoneda, normalizarCurp } from "@imsspira/core";
-import { cuentaPago, pago, solicitud, tokenEnlace, usuarioPanel } from "@imsspira/db";
+import { cuentaPago, observacionFirmante, pago, solicitud, tokenEnlace, usuarioPanel } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { cifradorApp, contextoCampo, deBytes } from "@/lib/cifrado";
 import { fechaMx } from "@/lib/entorno";
 import { ETIQUETA_ESTADO, fechaHora } from "@/lib/etiquetas";
 import { requerirSesion } from "@/lib/sesion";
+import { reanudarTramite } from "./acciones";
 import { AccionesEnlace, CeldaPago, ValorCopiable, type EstadoEnlaceUI } from "./componentes";
 
 export const metadata = { title: "Trámites" };
@@ -77,6 +78,14 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
   const etiquetaCuenta = (c: (typeof cuentas)[number]) => `${c.banco} ···${c.clabe.slice(-4)} · ${c.beneficiario}`;
   const cuentasActivas = cuentas.filter((c) => c.activa).map((c) => ({ id: c.id, etiqueta: etiquetaCuenta(c) }));
   const cuentaPorId = new Map(cuentas.map((c) => [c.id, etiquetaCuenta(c)]));
+  // Último "Algo está mal" de los trámites en pausa
+  const observaciones = new Map<string, string>();
+  const enPausa = visibles.filter((f) => f.estado === "error_datos").map((f) => f.id);
+  if (enPausa.length) {
+    const obs = await db.select({ id: observacionFirmante.solicitudId, mensaje: observacionFirmante.mensaje })
+      .from(observacionFirmante).where(inArray(observacionFirmante.solicitudId, enPausa)).orderBy(desc(observacionFirmante.creadoEn));
+    for (const o of obs) if (!observaciones.has(o.id)) observaciones.set(o.id, o.mensaje);
+  }
   const nombreDe = new Map(usuarios.map((u) => [u.id, u.nombre]));
   const hoy = fechaMx();
   const fechaCorta = (iso: string) => iso.split("-").reverse().join("/");
@@ -137,6 +146,13 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
                   <td className="px-2 py-2">
                     {ETIQUETA_ESTADO[f.estado] ?? f.estado}
                     {f.estado === "revision_manual" && <><br /><Link href={`/admin/revision/${f.id}`} className="text-xs font-semibold underline">Revisar INE →</Link></>}
+                    {f.estado === "error_datos" && (
+                      <div className="mt-1 max-w-56 text-xs">
+                        <p className="rounded bg-amber-50 p-1.5 text-amber-900">“{observaciones.get(f.id) ?? "Sin mensaje"}”</p>
+                        <form action={reanudarTramite} className="mt-1"><input type="hidden" name="id" value={f.id} />
+                          <button className="font-semibold underline">Ya lo atendí: reanudar</button></form>
+                      </div>
+                    )}
                   </td>
                   <td className="px-2 py-2">{f.creadoPor}<br /><span className="text-xs text-gris">{fechaHora(f.creadoEn)}</span></td>
                   <td className="px-2 py-2">{f.modificadoPor}<br /><span className="text-xs text-gris">{fechaHora(f.modificadoEn)}</span></td>

@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-10-borrador",
+  "version": "2026-12-10b-borrador",
   "vigente_desde": "2026-12-09",
   "revisado_por_abogado": false,
   "empresa": {
@@ -42,11 +42,108 @@
     "dias_retencion_tras_cierre": 0
   },
   "tabla_honorarios": [
-    { "desde": 30000, "hasta": null, "honorarios": 9000 },
-    { "desde": 25000, "hasta": 30000, "honorarios": 8000 },
-    { "desde": 20000, "hasta": 25000, "honorarios": 7000 },
-    { "desde": 15000, "hasta": 20000, "honorarios": 6000 },
-    { "desde": 10000, "hasta": 15000, "honorarios": 5000 },
-    { "desde": 0, "hasta": 10000, "honorarios": 4000 }
-  ]
+    {
+      "desde": 30000,
+      "hasta": null,
+      "honorarios": 9000
+    },
+    {
+      "desde": 25000,
+      "hasta": 30000,
+      "honorarios": 8000
+    },
+    {
+      "desde": 20000,
+      "hasta": 25000,
+      "honorarios": 7000
+    },
+    {
+      "desde": 15000,
+      "hasta": 20000,
+      "honorarios": 6000
+    },
+    {
+      "desde": 10000,
+      "hasta": 15000,
+      "honorarios": 5000
+    },
+    {
+      "desde": 0,
+      "hasta": 10000,
+      "honorarios": 4000
+    }
+  ],
+  "documentos": {
+    "prestacion": {
+      "titulo": "CONTRATO DE PRESTACIÓN DE SERVICIOS PROFESIONALES DE ASESORÍA Y GESTIÓN DE TRÁMITES",
+      "preambulo": "En {{CIUDAD}}, {{ESTADO}}, a {{FECHA}}, celebran el presente contrato, por una parte {{RAZON_SOCIAL}}, en lo sucesivo \"IMSSPIRA\", y por la otra {{NOMBRE}}, con CURP {{CURP}}, NSS {{NSS}}, teléfono {{TELEFONO}} y domicilio para notificaciones en {{DOMICILIO}}, en lo sucesivo \"EL CLIENTE\", al tenor de las siguientes cláusulas:",
+      "clausulas": [
+        {
+          "titulo": "Objeto.",
+          "texto": "IMSSPIRA se obliga a brindar a EL CLIENTE asesoría y gestión para su trámite de retiro por desempleo ante el IMSS y la AFORE {{AFORE}}. EL CLIENTE reconoce que el trámite ante el IMSS y la AFORE es gratuito y que los honorarios pactados corresponden exclusivamente a los servicios de asesoría y gestoría de IMSSPIRA."
+        },
+        {
+          "titulo": "Honorarios y forma de pago.",
+          "texto": "EL CLIENTE pagará a IMSSPIRA la cantidad de {{HONORARIOS}} ({{HONORARIOS_LETRA}}) por concepto de honorarios. El pago se realizará en una sola exhibición, {{MOMENTO_PAGO}}. {{TEXTO_CUENTA}}"
+        },
+        {
+          "titulo": "Interés moratorio.",
+          "solo_si": "interes",
+          "texto": "Si EL CLIENTE no paga en el plazo señalado, deberá cubrir intereses moratorios a razón de {{INTERES}}, sin perjuicio de las acciones legales que correspondan."
+        },
+        {
+          "titulo": "Protección de datos personales.",
+          "texto": "EL CLIENTE autoriza a IMSSPIRA a tratar sus datos personales, incluidos los sensibles y los biométricos (imagen de su rostro y video), para verificar su identidad y formalizar este contrato, conforme a la {{LEY_DATOS}} y al aviso de privacidad que se le dio a conocer."
+        },
+        {
+          "titulo": "Obligaciones de EL CLIENTE.",
+          "texto": "EL CLIENTE declara que los datos proporcionados son verdaderos. Contraseña de AFORE: {{ESTADO_CONTRASENA}}. Designa como beneficiario a {{BENEFICIARIO}}. Como referencias, designa a {{REFERENCIA_1}}; y a {{REFERENCIA_2}}."
+        },
+        {
+          "titulo": "Garantía de cobro.",
+          "solo_si": "pagare",
+          "texto": "{{GARANTIA}}"
+        },
+        {
+          "titulo": "Cancelación.",
+          "solo_si": "penalizacion",
+          "texto": "Si EL CLIENTE cancela el servicio una vez iniciado, pagará a IMSSPIRA {{PENALIZACION}} por concepto de penalización."
+        },
+        {
+          "titulo": "Jurisdicción.",
+          "texto": "Para la interpretación y el cumplimiento de este contrato, las partes se someten a los tribunales competentes de {{CIUDAD}}, {{ESTADO}}, renunciando a cualquier otro fuero que pudiera corresponderles."
+        }
+      ],
+      "cierre": "Leído que fue este contrato y enteradas las partes de su contenido y alcance, lo firman de conformidad."
+    },
+    "compromiso": {
+      "titulo": "COMPROMISO Y HONORARIOS",
+      "preambulo": "Yo, {{NOMBRE}}, con CURP {{CURP}} y NSS {{NSS}}, afiliado a la AFORE {{AFORE}}, con un saldo de {{SALDO}} ({{SALDO_LETRA}}), me comprometo con {{RAZON_SOCIAL}} a lo siguiente:",
+      "clausulas": [
+        {
+          "titulo": "Honorarios.",
+          "texto": "Pagaré honorarios por {{HONORARIOS}} ({{HONORARIOS_LETRA}}), calculados según el saldo de mi cuenta, en una sola exhibición, {{MOMENTO_PAGO}}."
+        },
+        {
+          "titulo": "Cuenta de depósito.",
+          "texto": "{{TEXTO_CUENTA}}"
+        },
+        {
+          "titulo": "Contraseña de AFORE.",
+          "texto": "Contraseña de AFORE: {{ESTADO_CONTRASENA}}. IMSSPIRA no la reproduce en ningún documento."
+        },
+        {
+          "titulo": "Incumplimiento.",
+          "solo_si": "interes",
+          "texto": "En caso de incumplimiento pagaré intereses moratorios a razón de {{INTERES}}."
+        },
+        {
+          "titulo": "Garantía de cobro.",
+          "solo_si": "pagare",
+          "texto": "{{GARANTIA}}"
+        }
+      ],
+      "cierre": "Reconozco que he leído este compromiso y que el monto de los honorarios fue calculado con el saldo indicado."
+    }
+  }
 }

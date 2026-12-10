@@ -5,12 +5,13 @@ import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import {
   analizarTextoIne, CAMPOS_DATOS_ADICIONALES, decidirCotejoIne, hashToken, validarDatosAdicionales, type MotivoIne, type TextoLeido,
 } from "@imsspira/core";
-import { cotejoIne, consentimiento, datosAdicionales, solicitud, verificacionIne } from "@imsspira/db";
+import { confirmacionDatos, cotejoIne, consentimiento, datosAdicionales, observacionFirmante, solicitud, verificacionIne } from "@imsspira/db";
 import { almacen } from "@/lib/almacen";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { bd } from "@/lib/bd";
 import { cifradorApp, contextoCampo, deBytes } from "@/lib/cifrado";
 import { enlaceVigente, excedeLimite } from "@/lib/firmante";
+import { documentosDelTramite } from "@/lib/documentos-datos";
 import { configLegal } from "@/lib/legal";
 import { proveedorOcr } from "@/lib/proveedores";
 
@@ -203,6 +204,54 @@ export async function guardarDatosAdicionales(token: string, entrada: Record<str
       usuarioId: null, accion: previo.length ? "datos_adicionales_corregidos" : "datos_adicionales_capturados", solicitudId: e.solicitudId,
       detalle: { tokenId: e.tokenId }, // sin los datos capturados
     });
+  });
+  return { ok: true };
+}
+
+const REVISABLE = ["ine_ok", "rostro_ok"] as const;
+
+/**
+ * Paso 5: el firmante confirma los documentos que vio. Se guarda la huella del contenido exacto. Si los datos
+ * cambiaron desde que los abrió (`hashVisto` ya no coincide), se le pide revisarlos de nuevo.
+ */
+export async function confirmarDocumentos(token: string, hashVisto: string): Promise<RespuestaFirmante> {
+  const e = await enlaceVigente(token);
+  if (!e || !(REVISABLE as readonly string[]).includes(e.estado)) return { error: ENLACE_INVALIDO };
+  if (await excedeLimite(claveLimite(token), "firmante_confirmar", 10, 60)) return { error: DEMASIADOS };
+
+  const d = await documentosDelTramite(e.solicitudId);
+  if (!d) return { error: "Faltan tus datos adicionales." };
+  if (d.hash !== hashVisto) return { error: "Tus documentos cambiaron. Vuelve a abrirlos y revísalos antes de confirmar." };
+
+  const { ip, userAgent } = await datosPeticion();
+  await bd().transaction(async (tx) => {
+    await tx.insert(confirmacionDatos).values({
+      solicitudId: e.solicitudId, tokenId: e.tokenId, documentosHash: d.hash, configLegalVersion: configLegal.version, ip, userAgent,
+    }).onConflictDoNothing();
+    await tx.update(solicitud).set({ estado: "datos_confirmados" })
+      .where(and(eq(solicitud.id, e.solicitudId), inArray(solicitud.estado, [...REVISABLE])));
+    await registrarAuditoria(tx, {
+      usuarioId: null, accion: "documentos_confirmados", solicitudId: e.solicitudId,
+      detalle: { tokenId: e.tokenId, documentosHash: d.hash, configLegal: configLegal.version },
+    });
+  });
+  return { ok: true };
+}
+
+/** "Algo está mal": pausa el trámite y deja el mensaje al asesor. El firmante no edita los datos prellenados. */
+export async function reportarProblema(token: string, mensaje: string): Promise<RespuestaFirmante> {
+  const e = await enlaceVigente(token);
+  if (!e || !(REVISABLE as readonly string[]).includes(e.estado)) return { error: ENLACE_INVALIDO };
+  if (await excedeLimite(claveLimite(token), "firmante_reporte", 5, 60)) return { error: DEMASIADOS };
+  const texto = String(mensaje ?? "").trim();
+  if (texto.length < 5) return { error: "Cuéntanos qué está mal (mínimo 5 caracteres)." };
+
+  const { ip } = await datosPeticion();
+  await bd().transaction(async (tx) => {
+    await tx.insert(observacionFirmante).values({ solicitudId: e.solicitudId, tokenId: e.tokenId, mensaje: texto.slice(0, 1000), ip });
+    await tx.update(solicitud).set({ estado: "error_datos" })
+      .where(and(eq(solicitud.id, e.solicitudId), inArray(solicitud.estado, [...REVISABLE])));
+    await registrarAuditoria(tx, { usuarioId: null, accion: "problema_reportado", solicitudId: e.solicitudId, detalle: { tokenId: e.tokenId } }); // el mensaje va en observacion_firmante
   });
   return { ok: true };
 }

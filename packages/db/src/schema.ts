@@ -208,3 +208,24 @@ export const datosAdicionales = pgTable("datos_adicionales", {
   capturadoEn: fecha("capturado_en").notNull().defaultNow(),
   actualizadoEn: fecha("actualizado_en").notNull().defaultNow(),
 });
+
+// Revisión de documentos por el firmante (migración 0007)
+export const confirmacionDatos = pgTable("confirmacion_datos", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+  tokenId: uuid("token_id").notNull().unique().references(() => tokenEnlace.id),
+  documentosHash: text("documentos_hash").notNull(),
+  configLegalVersion: text("config_legal_version").notNull(),
+  confirmadoEn: fecha("confirmado_en").notNull().defaultNow(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+});
+
+export const observacionFirmante = pgTable("observacion_firmante", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+  tokenId: uuid("token_id").notNull().references(() => tokenEnlace.id),
+  mensaje: text("mensaje").notNull(),
+  creadoEn: fecha("creado_en").notNull().defaultNow(),
+  ip: text("ip"),
+});

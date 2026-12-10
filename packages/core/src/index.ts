@@ -9,3 +9,5 @@ export * from "./calidad-imagen";
 export * from "./proveedores";
 export * from "./lectura-ine";
 export * from "./datos-adicionales";
+export * from "./plantillas";
+export * from "./documentos";

@@ -311,3 +311,18 @@ export async function registrarCopia(solicitudId: string, campo: "curp" | "nss")
   await registrarAuditoria(bd(), { usuarioId: sesion.id, accion: "dato_copiado", solicitudId, detalle: { campo } });
 }
 
+
+/** Reanuda un trámite pausado por "Algo está mal" una vez atendido el reporte. Queda a nombre de quien lo reanuda. */
+export async function reanudarTramite(datos: FormData): Promise<void> {
+  const sesion = await requerirSesion();
+  const id = z.string().uuid().parse(datos.get("id"));
+  await bd().transaction(async (tx) => {
+    const [s] = await tx.select({ estado: solicitud.estado }).from(solicitud).where(eq(solicitud.id, id)).for("update");
+    if (!s || s.estado !== "error_datos") return;
+    const ahora = new Date();
+    await tx.update(solicitud).set({ estado: "ine_ok", modificadoPor: sesion.id, modificadoEn: ahora }).where(eq(solicitud.id, id));
+    await tx.insert(historialCambios).values({ solicitudId: id, campo: "estado", valorAnterior: "error_datos", valorNuevo: "ine_ok", usuarioId: sesion.id });
+    await registrarAuditoria(tx, { usuarioId: sesion.id, accion: "tramite_reanudado", solicitudId: id });
+  });
+  revalidatePath("/admin");
+}

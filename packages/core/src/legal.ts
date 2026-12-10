@@ -1,10 +1,24 @@
 import { z } from "zod";
 import { pesosACentavos } from "./dinero";
+import { placeholdersDesconocidos } from "./plantillas";
 
 const tramo = z.object({
   desde: z.number().nonnegative(),
   hasta: z.number().positive().nullable(),
   honorarios: z.number().positive(),
+});
+
+const clausula = z.object({
+  titulo: z.string().min(1),
+  texto: z.string().min(1),
+  /** La cláusula solo aparece si ese parámetro aplica (p. ej. sin pagaré no hay cláusula de pagaré). */
+  solo_si: z.enum(["pagare", "interes", "penalizacion"]).optional(),
+});
+const plantillaDocumento = z.object({
+  titulo: z.string().min(1),
+  preambulo: z.string().min(1),
+  clausulas: z.array(clausula).min(1),
+  cierre: z.string().min(1),
 });
 
 export const esquemaLegal = z.object({
@@ -49,6 +63,8 @@ export const esquemaLegal = z.object({
     dias_retencion_tras_cierre: z.number().int().nonnegative(),
   }),
   tabla_honorarios: z.array(tramo).min(1),
+  // Texto de los documentos (el abogado lo reemplaza por el definitivo). Solo marcadores conocidos: ver plantillas.ts.
+  documentos: z.object({ prestacion: plantillaDocumento, compromiso: plantillaDocumento }),
 });
 
 export type ConfigLegal = z.infer<typeof esquemaLegal>;
@@ -57,6 +73,11 @@ export type ConfigLegal = z.infer<typeof esquemaLegal>;
 export function cargarConfigLegal(json: unknown): ConfigLegal {
   const cfg = esquemaLegal.parse(json);
   validarTabla(cfg.tabla_honorarios);
+  for (const [doc, p] of Object.entries(cfg.documentos)) {
+    const textos = [p.titulo, p.preambulo, p.cierre, ...p.clausulas.flatMap((c) => [c.titulo, c.texto])];
+    const mal = [...new Set(textos.flatMap(placeholdersDesconocidos))];
+    if (mal.length) throw new Error(`documentos.${doc}: marcador(es) desconocido(s): ${mal.join(", ")}`);
+  }
   return cfg;
 }
 

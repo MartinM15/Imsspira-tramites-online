@@ -3,6 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { esBorrador, type EstadoEnlace } from "@imsspira/core";
 import { datosAdicionales, verificacionIne } from "@imsspira/db";
 import { bd } from "@/lib/bd";
+import { documentosDelTramite } from "@/lib/documentos-datos";
 import { resolverEnlace } from "@/lib/firmante";
 import { configLegal } from "@/lib/legal";
 import { Flujo, type Paso } from "./flujo";
@@ -24,8 +25,8 @@ function pasoDe(estado: string, tieneDatos: boolean): Paso {
   if (estado === "abierta") return "ine";
   if (estado === "revision_manual") return "revision";
   if (estado === "error_datos") return "pausa";
-  if (estado === "ine_ok" || estado === "rostro_ok") return tieneDatos ? "proximos" : "datos";
-  return "proximos"; // estados siguientes: aún sin pantallas
+  if (estado === "ine_ok" || estado === "rostro_ok") return tieneDatos ? "documentos" : "datos";
+  return "proximos"; // datos_confirmados y siguientes: aún sin pantallas
 }
 
 // Solo lectura: abrir el enlace no cambia nada (las vistas previas de WhatsApp también lo piden).
@@ -70,12 +71,17 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
     ref2Nombre: d.ref2Nombre, ref2Direccion: d.ref2Direccion, ref2Telefono: d.ref2Telefono,
   } : null;
 
+  const paso = pasoDe(e.estado, d !== undefined);
+  // La huella de lo que el firmante está a punto de revisar: al confirmar se compara con la vigente.
+  const hashDocumentos = paso === "documentos" ? ((await documentosDelTramite(e.solicitudId))?.hash ?? null) : null;
+
   return (
     <main className="mx-auto max-w-md p-6">
       {cabecera}
       <Flujo
         token={token}
-        paso={pasoDe(e.estado, d !== undefined)}
+        paso={paso}
+        hashDocumentos={hashDocumentos}
         nombre={e.nombre}
         textoConsentimiento={configLegal.aviso_privacidad.texto_consentimiento}
         datos={datos}

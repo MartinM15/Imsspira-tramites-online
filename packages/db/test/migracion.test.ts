@@ -8,6 +8,7 @@ const sql3 = leer("0003_pago.sql");
 const sql4 = leer("0004_cuenta_en_pago.sql");
 const sql5 = leer("0005_firmante_ine.sql");
 const sql6 = leer("0006_datos_adicionales.sql");
+const sql7 = leer("0007_confirmacion_datos.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -37,6 +38,7 @@ beforeAll(async () => {
   await db.exec(sql4);
   await db.exec(sql5);
   await db.exec(sql6);
+  await db.exec(sql7);
   await db.exec(`insert into usuario_panel (id, nombre, rol) values ('${ASESOR}','Asesor Uno','asesor'),('${ADMIN}','Admin','admin');`);
   const c = await db.query<{ id: string }>(
     `insert into cuenta_pago (banco, clabe, beneficiario) values ('BBVA','012345678901234567','IMSSPIRA') returning id`,
@@ -324,6 +326,42 @@ describe("0006: datos adicionales", () => {
     const r = await db.query(`select relrowsecurity from pg_class where relname = 'datos_adicionales'`);
     expect((r.rows[0] as { relrowsecurity: boolean }).relrowsecurity).toBe(true);
     const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = 'datos_adicionales' and grantee in ('anon','authenticated')`);
+    expect(g.rows).toEqual([]);
+  });
+});
+
+describe("0007: confirmación y observaciones", () => {
+  async function enlace(sol: string) {
+    const r = await db.query<{ id: string }>(
+      `insert into token_enlace (solicitud_id, token_hash, creado_por, expira_en) values ($1,$2,$3, now() + interval '72 hours') returning id`,
+      [sol, Array.from({ length: 64 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join(""), ASESOR],
+    );
+    return r.rows[0]!.id;
+  }
+  it("la confirmación guarda una huella válida, una sola vez por enlace, y no se edita", async () => {
+    const sol = await nuevaSolicitud();
+    const tok = await enlace(sol);
+    const ins = (h: string) => db.query(`insert into confirmacion_datos (solicitud_id, token_id, documentos_hash, config_legal_version) values ($1,$2,$3,'v1')`, [sol, tok, h]);
+    await expect(ins("no-es-un-hash")).rejects.toThrow();
+    await ins("a".repeat(64));
+    await expect(ins("b".repeat(64))).rejects.toThrow();
+    await expect(db.query(`update confirmacion_datos set documentos_hash = $1 where token_id = $2`, ["c".repeat(64), tok])).rejects.toThrow(/solo inserción/);
+  });
+  it("la observación exige un mensaje de 5 a 1000 caracteres y no se edita", async () => {
+    const sol = await nuevaSolicitud();
+    const tok = await enlace(sol);
+    const ins = (m: string) => db.query(`insert into observacion_firmante (solicitud_id, token_id, mensaje) values ($1,$2,$3)`, [sol, tok, m]);
+    await expect(ins("   ab ")).rejects.toThrow();
+    await expect(ins("x".repeat(1001))).rejects.toThrow();
+    await ins("Mi domicilio está mal escrito");
+    await ins("Otra observación posterior"); // puede haber varias
+    await expect(db.query(`delete from observacion_firmante where solicitud_id = $1`, [sol])).rejects.toThrow(/solo inserción/);
+  });
+  it("tienen RLS y no dan permisos a la API pública", async () => {
+    const t = ["confirmacion_datos", "observacion_firmante"];
+    const r = await db.query(`select relrowsecurity from pg_class where relname = any($1)`, [t]);
+    expect(r.rows.every((x) => (x as { relrowsecurity: boolean }).relrowsecurity)).toBe(true);
+    const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = any($1) and grantee in ('anon','authenticated')`, [t]);
     expect(g.rows).toEqual([]);
   });
 });

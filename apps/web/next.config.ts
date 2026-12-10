@@ -5,13 +5,14 @@ const config: NextConfig = {
   transpilePackages: ["@imsspira/core", "@imsspira/db"],
   poweredByHeader: false,
   // OCR local: estos paquetes cargan archivos (wasm, modelo de idioma, worker) que el trazado automático no ve.
-  serverExternalPackages: ["tesseract.js", "sharp"],
+  serverExternalPackages: ["tesseract.js", "sharp", "@react-pdf/renderer"],
   outputFileTracingIncludes: {
-    "/s/*": [
+    "/s/**": [
       "../../node_modules/tesseract.js/**/*",
       "../../node_modules/tesseract.js-core/**/*",
       "../../node_modules/@tesseract.js-data/spa/4.0.0_best_int/**/*",
       "../../node_modules/@tesseract.js-data/spa/package.json",
+      "./lib/pdf/logo.png", // logo de los PDF
     ],
   },
   async headers() {
