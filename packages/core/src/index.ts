@@ -12,3 +12,4 @@ export * from "./datos-adicionales";
 export * from "./plantillas";
 export * from "./documentos";
 export * from "./firma";
+export * from "./rostro";
