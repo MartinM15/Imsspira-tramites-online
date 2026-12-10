@@ -4,9 +4,9 @@ import { normalizarTelefono, validarDatosAdicionales } from "../src";
 const ok = {
   calle: "Av. Vallarta", numExterior: "1234", numInterior: "5B", colonia: "Americana", codigoPostal: "44160",
   municipio: "Guadalajara", entidad: "Jalisco",
-  beneficiarioNombre: "María Pérez López", beneficiarioParentesco: "Esposa", beneficiarioTelefono: "33 1234 5678",
-  ref1Nombre: "Juan Hernández Ruiz", ref1Direccion: "Calle Hidalgo 45, Centro, Zapopan", ref1Telefono: "33 2345 6789",
-  ref2Nombre: "Laura Gómez Díaz", ref2Direccion: "Av. México 100, Providencia, Guadalajara", ref2Telefono: "+52 33 3456 7890",
+  beneficiarioNombre: "María Pérez López", beneficiarioParentesco: "Esposa",
+  ref1Nombre: "Juan Hernández Ruiz", ref1Telefono: "33 2345 6789",
+  ref2Nombre: "Laura Gómez Díaz", ref2Telefono: "+52 33 3456 7890",
 };
 const ctx = { telefonoCliente: "3312345678" };
 const validar = (cambio: Record<string, string> = {}) => validarDatosAdicionales({ ...ok, ...cambio }, ctx);
@@ -25,13 +25,19 @@ describe("validarDatosAdicionales", () => {
     const r = validar();
     expect(r.errores).toEqual({});
     expect(r.datos).toMatchObject({
-      codigoPostal: "44160", beneficiarioTelefono: "3312345678", ref1Telefono: "3323456789", ref2Telefono: "3334567890", numInterior: "5B",
+      codigoPostal: "44160", ref1Telefono: "3323456789", ref2Telefono: "3334567890", numInterior: "5B",
     });
   });
-  it("el beneficiario puede no tener teléfono ni número interior", () => {
-    const r = validar({ beneficiarioTelefono: "", numInterior: "" });
+  it("ya no se piden teléfono del beneficiario ni dirección de las referencias", () => {
+    const r = validar();
+    expect(Object.keys(r.datos!)).not.toEqual(expect.arrayContaining(["beneficiarioTelefono"]));
+    expect(Object.keys(r.datos!)).not.toEqual(expect.arrayContaining(["ref1Direccion"]));
+    expect(Object.keys(r.datos!)).not.toEqual(expect.arrayContaining(["ref2Direccion"]));
+  });
+  it("el número interior es opcional", () => {
+    const r = validar({ numInterior: "" });
     expect(r.errores).toEqual({});
-    expect(r.datos).toMatchObject({ beneficiarioTelefono: null, numInterior: null });
+    expect(r.datos?.numInterior).toBeNull();
   });
   it("limpia espacios repetidos", () => {
     expect(validar({ calle: "  Av.   Vallarta  " }).datos?.calle).toBe("Av. Vallarta");
@@ -40,8 +46,7 @@ describe("validarDatosAdicionales", () => {
     [{ calle: "" }, "calle"], [{ numExterior: "" }, "numExterior"], [{ colonia: "x" }, "colonia"],
     [{ codigoPostal: "4416" }, "codigoPostal"], [{ municipio: "" }, "municipio"], [{ entidad: "Narnia" }, "entidad"],
     [{ beneficiarioNombre: "María" }, "beneficiarioNombre"], [{ beneficiarioParentesco: "" }, "beneficiarioParentesco"],
-    [{ beneficiarioTelefono: "123" }, "beneficiarioTelefono"],
-    [{ ref1Nombre: "Juan" }, "ref1Nombre"], [{ ref1Direccion: "corta" }, "ref1Direccion"], [{ ref1Telefono: "" }, "ref1Telefono"],
+    [{ ref1Nombre: "Juan" }, "ref1Nombre"], [{ ref1Telefono: "" }, "ref1Telefono"],
     [{ ref2Nombre: "12345 678" }, "ref2Nombre"],
   ])("rechaza %j", (cambio, campo) => {
     const r = validar(cambio);
@@ -57,7 +62,7 @@ describe("validarDatosAdicionales", () => {
     expect(validar({ ref2Nombre: "juan hernández ruiz" }).errores.ref2Nombre).toMatch(/distintas/);
   });
   it("reporta todos los errores a la vez", () => {
-    expect(Object.keys(validarDatosAdicionales({}, ctx).errores).length).toBeGreaterThanOrEqual(10);
+    expect(Object.keys(validarDatosAdicionales({}, ctx).errores).length).toBeGreaterThanOrEqual(8);
   });
   it("acepta nombres con acentos, ñ y apóstrofos", () => {
     expect(validar({ ref1Nombre: "Ángel Peña D'Alessio" }).errores).toEqual({});

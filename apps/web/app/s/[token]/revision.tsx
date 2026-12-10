@@ -11,7 +11,7 @@ const DOCS = [
   { tipo: "compromiso", etiqueta: "Compromiso y honorarios" },
 ] as const;
 
-export function RevisionDocumentos({ token, hash, datos }: { token: string; hash: string; datos: ValoresDatos | null }) {
+export function RevisionDocumentos({ token, hash, datos, comprobanteSubido }: { token: string; hash: string; datos: ValoresDatos | null; comprobanteSubido: boolean }) {
   const router = useRouter();
   const [vistos, setVistos] = useState<Record<string, boolean>>({});
   const [modo, setModo] = useState<"normal" | "corregir" | "problema">("normal");
@@ -39,7 +39,7 @@ export function RevisionDocumentos({ token, hash, datos }: { token: string; hash
     return (
       <section>
         <h1 className="text-2xl font-bold">Corregir mis datos</h1>
-        <div className="mt-4"><FormularioDatos token={token} inicial={datos} alCancelar={() => setModo("normal")} /></div>
+        <div className="mt-4"><FormularioDatos token={token} inicial={datos} comprobanteSubido={comprobanteSubido} alCancelar={() => setModo("normal")} /></div>
       </section>
     );
   }

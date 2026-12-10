@@ -20,8 +20,7 @@ export async function documentosDelTramite(solicitudId: string, fechaFirma: Date
   const adicionales: DatosAdicionales = {
     calle: d.calle, numExterior: d.numExterior, numInterior: d.numInterior, colonia: d.colonia, codigoPostal: d.codigoPostal,
     municipio: d.municipio, entidad: d.entidad, beneficiarioNombre: d.beneficiarioNombre, beneficiarioParentesco: d.beneficiarioParentesco,
-    beneficiarioTelefono: d.beneficiarioTelefono, ref1Nombre: d.ref1Nombre, ref1Direccion: d.ref1Direccion, ref1Telefono: d.ref1Telefono,
-    ref2Nombre: d.ref2Nombre, ref2Direccion: d.ref2Direccion, ref2Telefono: d.ref2Telefono,
+    ref1Nombre: d.ref1Nombre, ref1Telefono: d.ref1Telefono, ref2Nombre: d.ref2Nombre, ref2Telefono: d.ref2Telefono,
   };
   const datos: DatosDocumento = {
     nombre: s.nombre, telefono: s.telefono, afore: s.afore, saldoCentavos: s.saldoCentavos, honorariosCentavos: s.honorariosCentavos,

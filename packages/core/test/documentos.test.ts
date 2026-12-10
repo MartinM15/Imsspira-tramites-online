@@ -10,9 +10,9 @@ const cfg = () => cargarConfigLegal(structuredClone(json));
 
 const adicionales = validarDatosAdicionales({
   calle: "Av. Vallarta", numExterior: "1234", numInterior: "5B", colonia: "Americana", codigoPostal: "44160", municipio: "Guadalajara", entidad: "Jalisco",
-  beneficiarioNombre: "María Pérez López", beneficiarioParentesco: "Esposa", beneficiarioTelefono: "",
-  ref1Nombre: "Juan Hernández Ruiz", ref1Direccion: "Calle Hidalgo 45, Centro, Zapopan", ref1Telefono: "3323456789",
-  ref2Nombre: "Laura Gómez Díaz", ref2Direccion: "Av. México 100, Providencia, Guadalajara", ref2Telefono: "3334567890",
+  beneficiarioNombre: "María Pérez López", beneficiarioParentesco: "Esposa",
+  ref1Nombre: "Juan Hernández Ruiz", ref1Telefono: "3323456789",
+  ref2Nombre: "Laura Gómez Díaz", ref2Telefono: "3334567890",
 }, { telefonoCliente: "3312345678" }).datos!;
 
 const datos: DatosDocumento = {
@@ -67,6 +67,12 @@ describe("construirDocumentos", () => {
     expect(t).toContain("Av. Vallarta 1234, interior 5B, colonia Americana, C.P. 44160, Guadalajara, Jalisco");
     expect(t).toContain("$9,000.00 (NUEVE MIL PESOS 00/100 M.N.)");
     expect(d.compromiso.preambulo).toContain("$45,000.00 (CUARENTA Y CINCO MIL PESOS 00/100 M.N.)");
+  });
+  it("las referencias llevan solo nombre y teléfono", () => {
+    const t = todoTexto(d.prestacion);
+    expect(t).toContain("Juan Hernández Ruiz, teléfono 3323456789");
+    expect(t).toContain("Laura Gómez Díaz, teléfono 3334567890");
+    expect(t).not.toMatch(/Hidalgo|Providencia|con domicilio en Calle/);
   });
   it("NO muestra cuentas bancarias: solo el texto de depósito del JSON", () => {
     const t = todoTexto(d.prestacion) + todoTexto(d.compromiso);

@@ -17,9 +17,9 @@ export type MotivoCalidad = "borrosa" | "oscura" | "sobreexpuesta" | "baja_resol
 
 export const MENSAJE_CALIDAD: Record<MotivoCalidad, string> = {
   borrosa: "La foto salió borrosa. Apoya el celular, deja que enfoque y vuelve a tomarla.",
-  oscura: "La foto está muy oscura. Busca más luz, sin sombras sobre la credencial.",
-  sobreexpuesta: "Hay demasiado brillo o reflejos. Evita el flash y la luz directa sobre la credencial.",
-  baja_resolucion: "La foto es muy pequeña. Acércate para que la credencial ocupe casi todo el cuadro.",
+  oscura: "La foto está muy oscura. Busca más luz, sin sombras sobre el documento.",
+  sobreexpuesta: "Hay demasiado brillo o reflejos. Evita el flash y la luz directa sobre el documento.",
+  baja_resolucion: "La foto es muy pequeña. Acércate para que el documento ocupe casi todo el cuadro.",
 };
 
 export function evaluarCalidadImagen(m: MetricasImagen, u = UMBRALES_IMAGEN): { ok: boolean; motivos: MotivoCalidad[] } {

@@ -198,12 +198,9 @@ export const datosAdicionales = pgTable("datos_adicionales", {
   entidad: text("entidad").notNull(),
   beneficiarioNombre: text("beneficiario_nombre").notNull(),
   beneficiarioParentesco: text("beneficiario_parentesco").notNull(),
-  beneficiarioTelefono: text("beneficiario_telefono"),
   ref1Nombre: text("ref1_nombre").notNull(),
-  ref1Direccion: text("ref1_direccion").notNull(),
   ref1Telefono: text("ref1_telefono").notNull(),
   ref2Nombre: text("ref2_nombre").notNull(),
-  ref2Direccion: text("ref2_direccion").notNull(),
   ref2Telefono: text("ref2_telefono").notNull(),
   capturadoEn: fecha("capturado_en").notNull().defaultNow(),
   actualizadoEn: fecha("actualizado_en").notNull().defaultNow(),
@@ -229,3 +226,23 @@ export const observacionFirmante = pgTable("observacion_firmante", {
   creadoEn: fecha("creado_en").notNull().defaultNow(),
   ip: text("ip"),
 });
+
+// Foto del comprobante de domicilio (migración 0008)
+export const comprobanteDomicilio = pgTable(
+  "comprobante_domicilio",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+    ruta: text("ruta").notNull().unique(),
+    bytes: integer("bytes").notNull(),
+    mime: text("mime").notNull(),
+    nitidez: numeric("nitidez", { mode: "number" }),
+    brillo: numeric("brillo", { mode: "number" }),
+    creadoEn: fecha("creado_en").notNull().defaultNow(),
+    reemplazadaEn: fecha("reemplazada_en"),
+  },
+  (t) => [
+    uniqueIndex("un_comprobante_vigente").on(t.solicitudId).where(sql`${t.reemplazadaEn} is null`),
+    index().on(t.solicitudId),
+  ],
+);

@@ -2,18 +2,20 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ENTIDADES_MX } from "@imsspira/core/src/catalogos";
-import { guardarDatosAdicionales } from "./acciones";
+import { confirmarSubidaComprobante, guardarDatosAdicionales, prepararSubidaComprobante } from "./acciones";
+import { TarjetaFoto } from "./foto";
 
 export type ValoresDatos = Record<string, string>;
 
 const boton = "min-h-12 w-full rounded-lg px-4 py-3 text-lg font-semibold disabled:opacity-60";
 
-export function FormularioDatos({ token, inicial, alCancelar }: { token: string; inicial: ValoresDatos | null; alCancelar?: () => void }) {
+export function FormularioDatos({ token, inicial, comprobanteSubido, alCancelar }: { token: string; inicial: ValoresDatos | null; comprobanteSubido: boolean; alCancelar?: () => void }) {
   const router = useRouter();
   const [v, setV] = useState<ValoresDatos>(inicial ?? {});
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
   const [enviando, setEnviando] = useState(false);
+  const [comprobante, setComprobante] = useState(comprobanteSubido);
 
   const campo = (k: string, etiqueta: string, o: { tipo?: string; auto?: string; modo?: "numeric" | "tel"; max?: number; opcional?: boolean; ayuda?: string } = {}) => (
     <label className="block text-sm font-semibold">
@@ -72,27 +74,32 @@ export function FormularioDatos({ token, inicial, alCancelar }: { token: string;
           </select>
           {errores.entidad && <span role="alert" className="block text-xs font-normal text-red-700">{errores.entidad}</span>}
         </label>
+        <TarjetaFoto
+          etiqueta="Foto de tu comprobante de domicilio" yaSubida={comprobante} alSubir={() => setComprobante(true)}
+          preparar={() => prepararSubidaComprobante(token)}
+          confirmar={(ruta, nitidez, brillo) => confirmarSubidaComprobante(token, ruta, nitidez, brillo)}
+        />
+        <p className="-mt-2 text-xs text-gris">Recibo de luz, agua, teléfono o estado de cuenta, con tu nombre y domicilio, de los últimos 3 meses.</p>
       </fieldset>
 
       <fieldset className={bloque}>
         <legend className="px-1 font-bold">Beneficiario</legend>
         {campo("beneficiarioNombre", "Nombre completo", { auto: "off" })}
         {campo("beneficiarioParentesco", "Parentesco", { max: 40, ayuda: "Ejemplo: esposa, hijo, madre." })}
-        {campo("beneficiarioTelefono", "Teléfono", { tipo: "tel", modo: "tel", max: 20, opcional: true })}
       </fieldset>
 
       {(["1", "2"] as const).map((n) => (
         <fieldset key={n} className={bloque}>
           <legend className="px-1 font-bold">Referencia {n}</legend>
           {campo(`ref${n}Nombre`, "Nombre completo")}
-          {campo(`ref${n}Direccion`, "Dirección", { ayuda: "Calle, número, colonia y municipio." })}
           {campo(`ref${n}Telefono`, "Teléfono", { tipo: "tel", modo: "tel", max: 20 })}
         </fieldset>
       ))}
       <p className="text-xs text-gris">Las referencias deben ser dos personas distintas, con teléfonos distintos al tuyo.</p>
 
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <button disabled={enviando} className={`${boton} bg-verde text-white`}>{enviando ? "Guardando…" : "Guardar y continuar"}</button>
+      {!comprobante && <p className="text-center text-xs text-gris">Sube la foto de tu comprobante de domicilio para continuar.</p>}
+      <button disabled={enviando || !comprobante} className={`${boton} bg-verde text-white`}>{enviando ? "Guardando…" : "Guardar y continuar"}</button>
       {alCancelar && <button type="button" onClick={alCancelar} className={`${boton} border-2 border-azul text-azul`}>Cancelar</button>}
     </form>
   );

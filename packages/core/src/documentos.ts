@@ -101,8 +101,8 @@ export function valoresPlantilla(cfg: ConfigLegal, d: DatosDocumento): Record<Pl
     // La contraseña NUNCA se escribe en un documento: solo si existe o no (regla 2).
     ESTADO_CONTRASENA: d.contrasenaAforeRegistrada ? "Registrada" : "Pendiente",
     BENEFICIARIO: `${a.beneficiarioNombre} (${a.beneficiarioParentesco})`,
-    REFERENCIA_1: `${a.ref1Nombre}, con domicilio en ${a.ref1Direccion}, teléfono ${a.ref1Telefono}`,
-    REFERENCIA_2: `${a.ref2Nombre}, con domicilio en ${a.ref2Direccion}, teléfono ${a.ref2Telefono}`,
+    REFERENCIA_1: `${a.ref1Nombre}, teléfono ${a.ref1Telefono}`,
+    REFERENCIA_2: `${a.ref2Nombre}, teléfono ${a.ref2Telefono}`,
   };
 }
 

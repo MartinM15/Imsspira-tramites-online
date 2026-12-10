@@ -11,19 +11,16 @@ export interface DatosAdicionales {
   entidad: string;
   beneficiarioNombre: string;
   beneficiarioParentesco: string;
-  beneficiarioTelefono: string | null;
   ref1Nombre: string;
-  ref1Direccion: string;
   ref1Telefono: string;
   ref2Nombre: string;
-  ref2Direccion: string;
   ref2Telefono: string;
 }
 
 export const CAMPOS_DATOS_ADICIONALES = [
   "calle", "numExterior", "numInterior", "colonia", "codigoPostal", "municipio", "entidad",
-  "beneficiarioNombre", "beneficiarioParentesco", "beneficiarioTelefono",
-  "ref1Nombre", "ref1Direccion", "ref1Telefono", "ref2Nombre", "ref2Direccion", "ref2Telefono",
+  "beneficiarioNombre", "beneficiarioParentesco",
+  "ref1Nombre", "ref1Telefono", "ref2Nombre", "ref2Telefono",
 ] as const;
 
 /** Teléfono mexicano de 10 dígitos (acepta +52 y separadores). null si no es plausible. */
@@ -70,23 +67,15 @@ export function validarDatosAdicionales(
   const beneficiarioNombre = v("beneficiarioNombre");
   if (!nombreCompleto(beneficiarioNombre)) e.beneficiarioNombre = "Escribe nombre y apellido del beneficiario.";
   const beneficiarioParentesco = texto("beneficiarioParentesco", "el parentesco", 3, 40);
-  let beneficiarioTelefono: string | null = null;
-  if (v("beneficiarioTelefono")) {
-    beneficiarioTelefono = normalizarTelefono(v("beneficiarioTelefono"));
-    if (!beneficiarioTelefono) e.beneficiarioTelefono = "Teléfono de 10 dígitos.";
-  }
 
   const cliente = normalizarTelefono(contexto.telefonoCliente) ?? contexto.telefonoCliente.replace(/\D/g, "");
   const referencia = (n: "1" | "2") => {
     const nombre = v(`ref${n}Nombre` as never);
-    const direccion = v(`ref${n}Direccion` as never);
     const telefono = normalizarTelefono(v(`ref${n}Telefono` as never));
     if (!nombreCompleto(nombre)) e[`ref${n}Nombre`] = "Escribe nombre y apellido de la referencia.";
-    if (direccion.length < 8) e[`ref${n}Direccion`] = "Escribe la dirección de la referencia.";
-    else if (direccion.length > 200) e[`ref${n}Direccion`] = "Es demasiado larga.";
     if (!telefono) e[`ref${n}Telefono`] = "Teléfono de 10 dígitos.";
     else if (telefono === cliente) e[`ref${n}Telefono`] = "La referencia no puede ser tu propio número.";
-    return { nombre, direccion, telefono: telefono ?? "" };
+    return { nombre, telefono: telefono ?? "" };
   };
   const r1 = referencia("1");
   const r2 = referencia("2");
@@ -98,9 +87,9 @@ export function validarDatosAdicionales(
     errores: {},
     datos: {
       calle, numExterior, numInterior, colonia, codigoPostal, municipio, entidad,
-      beneficiarioNombre, beneficiarioParentesco, beneficiarioTelefono,
-      ref1Nombre: r1.nombre, ref1Direccion: r1.direccion, ref1Telefono: r1.telefono,
-      ref2Nombre: r2.nombre, ref2Direccion: r2.direccion, ref2Telefono: r2.telefono,
+      beneficiarioNombre, beneficiarioParentesco,
+      ref1Nombre: r1.nombre, ref1Telefono: r1.telefono,
+      ref2Nombre: r2.nombre, ref2Telefono: r2.telefono,
     },
   };
 }

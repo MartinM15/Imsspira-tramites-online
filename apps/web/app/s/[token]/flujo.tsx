@@ -1,11 +1,10 @@
 "use client";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { MENSAJE_CALIDAD } from "@imsspira/core/src/calidad-imagen";
 import { MENSAJE_INE } from "@imsspira/core/src/lectura-ine";
-import { prepararImagen, type ImagenPreparada } from "@/lib/imagen-cliente";
 import { aceptarConsentimiento, confirmarSubidaIne, prepararSubidaIne, verificarIne } from "./acciones";
 import { FormularioDatos, type ValoresDatos } from "./datos";
+import { TarjetaFoto } from "./foto";
 import { RevisionDocumentos } from "./revision";
 
 export type Paso = "consentimiento" | "ine" | "datos" | "documentos" | "proximos" | "revision" | "pausa";
@@ -32,7 +31,7 @@ function Progreso({ actual }: { actual: number }) {
 
 export function Flujo(p: {
   token: string; paso: Paso; nombre: string; textoConsentimiento: string; ineSubida: { frente: boolean; reverso: boolean };
-  datos: ValoresDatos | null; hashDocumentos: string | null;
+  datos: ValoresDatos | null; hashDocumentos: string | null; comprobanteSubido: boolean;
 }) {
   return (
     <>
@@ -45,10 +44,10 @@ export function Flujo(p: {
           <section>
             <h1 className="text-2xl font-bold">Tus datos</h1>
             <p className="mb-4 mt-2 text-sm">Necesitamos un domicilio para notificaciones, un beneficiario y dos referencias.</p>
-            <FormularioDatos token={p.token} inicial={null} />
+            <FormularioDatos token={p.token} inicial={null} comprobanteSubido={p.comprobanteSubido} />
           </section>
         )}
-        {p.paso === "documentos" && p.hashDocumentos && <RevisionDocumentos token={p.token} hash={p.hashDocumentos} datos={p.datos} />}
+        {p.paso === "documentos" && p.hashDocumentos && <RevisionDocumentos token={p.token} hash={p.hashDocumentos} datos={p.datos} comprobanteSubido={p.comprobanteSubido} />}
         {p.paso === "proximos" && <Proximos />}
         {p.paso === "revision" && (
           <Aviso titulo="Tu identificación está en revisión">
@@ -102,8 +101,6 @@ function Consentimiento({ token, nombre, texto }: { token: string; nombre: strin
   );
 }
 
-type Lado = "frente" | "reverso";
-
 function SubidaIne({ token, inicial }: { token: string; inicial: { frente: boolean; reverso: boolean } }) {
   const router = useRouter();
   const [subida, setSubida] = useState(inicial);
@@ -135,8 +132,12 @@ function SubidaIne({ token, inicial }: { token: string; inicial: { frente: boole
       <p className="mt-2 text-sm">Toma una foto del <strong>frente</strong> y otra del <strong>reverso</strong>. Usa buena luz, sin reflejos, y que se vea completa.</p>
       <div className="mt-4 grid gap-4">
         {(["frente", "reverso"] as const).map((lado) => (
-          <TarjetaIne key={`${lado}-${claveReinicio}`} lado={lado} token={token} yaSubida={subida[lado]}
-            alSubir={() => setSubida((s) => ({ ...s, [lado]: true }))} />
+          <TarjetaFoto
+            key={`${lado}-${claveReinicio}`} etiqueta={lado === "frente" ? "Frente de la INE" : "Reverso de la INE"} yaSubida={subida[lado]}
+            alSubir={() => setSubida((s) => ({ ...s, [lado]: true }))}
+            preparar={() => prepararSubidaIne(token, lado)}
+            confirmar={(ruta, nitidez, brillo) => confirmarSubidaIne(token, lado, ruta, nitidez, brillo)}
+          />
         ))}
       </div>
       {aviso && <p role="alert" className="mt-4 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">{aviso}</p>}
@@ -145,95 +146,6 @@ function SubidaIne({ token, inicial }: { token: string; inicial: { frente: boole
         {verificando ? "Verificando…" : "Continuar"}
       </button>
     </section>
-  );
-}
-
-type Estado = "reposo" | "procesando" | "decidir" | "subiendo" | "lista" | "error";
-
-function TarjetaIne({ lado, token, yaSubida, alSubir }: { lado: Lado; token: string; yaSubida: boolean; alSubir: () => void }) {
-  const entrada = useRef<HTMLInputElement>(null);
-  const [estado, setEstado] = useState<Estado>(yaSubida ? "lista" : "reposo");
-  const [img, setImg] = useState<ImagenPreparada>();
-  const [error, setError] = useState<string>();
-  const etiqueta = lado === "frente" ? "Frente de la INE" : "Reverso de la INE";
-
-  async function alElegir(ev: React.ChangeEvent<HTMLInputElement>) {
-    const archivo = ev.target.files?.[0];
-    ev.target.value = ""; // permite elegir de nuevo el mismo archivo
-    if (!archivo) return;
-    setError(undefined);
-    setEstado("procesando");
-    try {
-      const prep = await prepararImagen(archivo);
-      setImg(prep);
-      if (prep.motivos.length) setEstado("decidir"); // advierte, pero la persona decide: los umbrales son provisionales
-      else await subir(prep);
-    } catch {
-      setError("No se pudo procesar la foto. Intenta con otra.");
-      setEstado("error");
-    }
-  }
-
-  async function subir(prep: ImagenPreparada) {
-    setEstado("subiendo");
-    setError(undefined);
-    try {
-      const pre = await prepararSubidaIne(token, lado);
-      if (pre.error || !pre.url || !pre.ruta) throw new Error(pre.error ?? "No se pudo preparar la subida.");
-
-      const r = await fetch(pre.url, {
-        method: "PUT",
-        headers: { "content-type": "image/jpeg", "cache-control": "max-age=3600", "x-upsert": "false" },
-        body: prep.blob,
-      });
-      if (!r.ok) throw new Error("No se pudo subir la foto. Revisa tu conexión.");
-
-      const conf = await confirmarSubidaIne(token, lado, pre.ruta, prep.nitidez, prep.brillo);
-      if (conf.error) throw new Error(conf.error);
-      setEstado("lista");
-      alSubir();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Ocurrió un error.");
-      setEstado("error");
-    }
-  }
-
-  const ocupado = estado === "procesando" || estado === "subiendo";
-  return (
-    <div className="rounded-lg border border-gris/40 p-4">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold">{etiqueta}</h2>
-        {estado === "lista" && <span className="text-sm font-semibold text-green-800">✔ Lista</span>}
-      </div>
-
-      {img && estado !== "reposo" && (
-        // eslint-disable-next-line @next/next/no-img-element -- miniatura local (blob:), no pasa por el servidor
-        <img src={img.vista} alt={`Vista previa: ${etiqueta}`} className="mt-3 max-h-48 w-full rounded object-contain" />
-      )}
-      {estado === "lista" && !img && <p className="mt-3 text-sm text-gris">Ya subiste esta foto. Puedes continuar o volver a tomarla.</p>}
-
-      {estado === "decidir" && img && (
-        <div role="alert" className="mt-3 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
-          <ul className="list-disc pl-5">{img.motivos.map((m) => <li key={m}>{MENSAJE_CALIDAD[m]}</li>)}</ul>
-          <div className="mt-3 grid gap-2">
-            <button onClick={() => entrada.current?.click()} className={botonLinea}>Volver a tomarla</button>
-            <button onClick={() => subir(img)} className="min-h-12 w-full rounded-lg px-4 py-3 underline">Usar esta foto de todos modos</button>
-          </div>
-        </div>
-      )}
-      {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-      {ocupado && <p role="status" className="mt-3 text-sm text-gris">{estado === "procesando" ? "Revisando la foto…" : "Subiendo…"}</p>}
-
-      {estado !== "decidir" && (
-        <>
-          <input ref={entrada} type="file" accept="image/*" capture="environment" onChange={alElegir} className="sr-only" aria-label={etiqueta} />
-          <button onClick={() => entrada.current?.click()} disabled={ocupado} className={`${estado === "lista" ? botonLinea : botonVerde} mt-3`}>
-            {estado === "lista" ? "Volver a tomar" : "Tomar foto"}
-          </button>
-        </>
-      )}
-      {estado === "decidir" && <input ref={entrada} type="file" accept="image/*" capture="environment" onChange={alElegir} className="sr-only" aria-label={etiqueta} />}
-    </div>
   );
 }
 

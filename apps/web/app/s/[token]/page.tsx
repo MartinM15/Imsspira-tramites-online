@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { and, eq, isNull } from "drizzle-orm";
 import { esBorrador, type EstadoEnlace } from "@imsspira/core";
-import { datosAdicionales, verificacionIne } from "@imsspira/db";
+import { comprobanteDomicilio, datosAdicionales, verificacionIne } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { documentosDelTramite } from "@/lib/documentos-datos";
 import { resolverEnlace } from "@/lib/firmante";
@@ -58,17 +58,18 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
   }
 
   const db = bd();
-  const [ine, [d]] = await Promise.all([
+  const [ine, [d], [comprobante]] = await Promise.all([
     db.select({ lado: verificacionIne.lado }).from(verificacionIne)
       .where(and(eq(verificacionIne.solicitudId, e.solicitudId), isNull(verificacionIne.reemplazadaEn))),
     db.select().from(datosAdicionales).where(eq(datosAdicionales.solicitudId, e.solicitudId)),
+    db.select({ id: comprobanteDomicilio.id }).from(comprobanteDomicilio)
+      .where(and(eq(comprobanteDomicilio.solicitudId, e.solicitudId), isNull(comprobanteDomicilio.reemplazadaEn))),
   ]);
   // Los datos son del propio firmante: se le devuelven para que pueda corregirlos.
   const datos: ValoresDatos | null = d ? {
     calle: d.calle, numExterior: d.numExterior, numInterior: d.numInterior ?? "", colonia: d.colonia, codigoPostal: d.codigoPostal,
     municipio: d.municipio, entidad: d.entidad, beneficiarioNombre: d.beneficiarioNombre, beneficiarioParentesco: d.beneficiarioParentesco,
-    beneficiarioTelefono: d.beneficiarioTelefono ?? "", ref1Nombre: d.ref1Nombre, ref1Direccion: d.ref1Direccion, ref1Telefono: d.ref1Telefono,
-    ref2Nombre: d.ref2Nombre, ref2Direccion: d.ref2Direccion, ref2Telefono: d.ref2Telefono,
+    ref1Nombre: d.ref1Nombre, ref1Telefono: d.ref1Telefono, ref2Nombre: d.ref2Nombre, ref2Telefono: d.ref2Telefono,
   } : null;
 
   const paso = pasoDe(e.estado, d !== undefined);
@@ -82,6 +83,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
         token={token}
         paso={paso}
         hashDocumentos={hashDocumentos}
+        comprobanteSubido={comprobante !== undefined}
         nombre={e.nombre}
         textoConsentimiento={configLegal.aviso_privacidad.texto_consentimiento}
         datos={datos}

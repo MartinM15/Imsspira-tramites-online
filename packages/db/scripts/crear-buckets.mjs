@@ -10,6 +10,7 @@ const BUCKETS = [
   { id: "selfies", limite: 10 * MB, tipos: ["image/jpeg", "image/png", "image/webp"] },
   { id: "videos", limite: 50 * MB, tipos: ["video/webm", "video/mp4"] }, // 50 MB = tope del plan gratuito
   { id: "documentos", limite: 20 * MB, tipos: ["application/pdf"] },
+  { id: "comprobantes", limite: 10 * MB, tipos: ["image/jpeg", "image/png", "image/webp"] }, // comprobante de domicilio
 ];
 
 const h = { Authorization: `Bearer ${llave}`, apikey: llave, "Content-Type": "application/json" };

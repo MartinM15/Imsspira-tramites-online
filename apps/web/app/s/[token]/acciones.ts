@@ -5,7 +5,9 @@ import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import {
   analizarTextoIne, CAMPOS_DATOS_ADICIONALES, decidirCotejoIne, hashToken, validarDatosAdicionales, type MotivoIne, type TextoLeido,
 } from "@imsspira/core";
-import { confirmacionDatos, cotejoIne, consentimiento, datosAdicionales, observacionFirmante, solicitud, verificacionIne } from "@imsspira/db";
+import {
+  comprobanteDomicilio, confirmacionDatos, cotejoIne, consentimiento, datosAdicionales, observacionFirmante, solicitud, verificacionIne,
+} from "@imsspira/db";
 import { almacen } from "@/lib/almacen";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { bd } from "@/lib/bd";
@@ -192,6 +194,10 @@ export async function guardarDatosAdicionales(token: string, entrada: Record<str
   const [s] = await bd().select({ telefono: solicitud.telefono }).from(solicitud).where(eq(solicitud.id, e.solicitudId));
   if (!s) return { error: ENLACE_INVALIDO };
 
+  const [foto] = await bd().select({ id: comprobanteDomicilio.id }).from(comprobanteDomicilio)
+    .where(and(eq(comprobanteDomicilio.solicitudId, e.solicitudId), isNull(comprobanteDomicilio.reemplazadaEn)));
+  if (!foto) return { error: "Sube la foto de tu comprobante de domicilio para continuar." };
+
   const { datos, errores } = validarDatosAdicionales(limpio, { telefonoCliente: s.telefono });
   if (!datos) return { errores, error: "Revisa los campos marcados." };
 
@@ -252,6 +258,44 @@ export async function reportarProblema(token: string, mensaje: string): Promise<
     await tx.update(solicitud).set({ estado: "error_datos" })
       .where(and(eq(solicitud.id, e.solicitudId), inArray(solicitud.estado, [...REVISABLE])));
     await registrarAuditoria(tx, { usuarioId: null, accion: "problema_reportado", solicitudId: e.solicitudId, detalle: { tokenId: e.tokenId } }); // el mensaje va en observacion_firmante
+  });
+  return { ok: true };
+}
+
+const RE_RUTA_COMPROBANTE = /^[0-9a-f-]{36}\/comprobante-[0-9a-f-]{36}\.jpg$/;
+
+/** Foto del comprobante de domicilio, paso 4: misma mecánica que la INE (URL firmada y subida directa). */
+export async function prepararSubidaComprobante(token: string): Promise<RespuestaFirmante> {
+  const e = await enlaceVigente(token);
+  if (!e || !(REVISABLE as readonly string[]).includes(e.estado)) return { error: ENLACE_INVALIDO };
+  if (await excedeLimite(claveLimite(token), "firmante_subida", 12, 60)) return { error: DEMASIADOS };
+  const ruta = `${e.solicitudId}/comprobante-${randomUUID()}.jpg`;
+  try {
+    const { url } = await almacen.urlSubida("comprobantes", ruta);
+    return { url, ruta };
+  } catch (err) {
+    console.error("prepararSubidaComprobante falló:", err instanceof Error ? err.message : err);
+    return { error: "No se pudo preparar la subida. Inténtalo de nuevo." };
+  }
+}
+
+export async function confirmarSubidaComprobante(token: string, ruta: string, nitidez: number, brillo: number): Promise<RespuestaFirmante> {
+  const e = await enlaceVigente(token);
+  if (!e || !(REVISABLE as readonly string[]).includes(e.estado)) return { error: ENLACE_INVALIDO };
+  if (!RE_RUTA_COMPROBANTE.test(ruta) || !ruta.startsWith(`${e.solicitudId}/comprobante-`)) return { error: "Archivo inválido." };
+
+  const info = await almacen.info("comprobantes", ruta);
+  if (!info) return { error: "No encontramos la imagen subida. Inténtalo de nuevo." };
+  if (info.mime !== "image/jpeg" || info.bytes < MIN_BYTES || info.bytes > MAX_BYTES) return { error: "La imagen no es válida. Vuelve a tomarla." };
+
+  const num = (n: number, max: number) => (Number.isFinite(n) && n >= 0 && n <= max ? n : null);
+  await bd().transaction(async (tx) => {
+    await tx.update(comprobanteDomicilio).set({ reemplazadaEn: new Date() })
+      .where(and(eq(comprobanteDomicilio.solicitudId, e.solicitudId), isNull(comprobanteDomicilio.reemplazadaEn)));
+    await tx.insert(comprobanteDomicilio).values({
+      solicitudId: e.solicitudId, ruta, bytes: info.bytes, mime: info.mime, nitidez: num(nitidez, 1e9), brillo: num(brillo, 255),
+    });
+    await registrarAuditoria(tx, { usuarioId: null, accion: "comprobante_subido", solicitudId: e.solicitudId, detalle: { bytes: info.bytes } });
   });
   return { ok: true };
 }

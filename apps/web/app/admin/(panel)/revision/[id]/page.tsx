@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { cotejoIne, solicitud, verificacionIne } from "@imsspira/db";
+import { comprobanteDomicilio, cotejoIne, solicitud, verificacionIne } from "@imsspira/db";
 import { almacen } from "@/lib/almacen";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { bd } from "@/lib/bd";
@@ -26,11 +26,14 @@ export default async function Revisar({ params, searchParams }: { params: Promis
   const [s] = await db.select().from(solicitud).where(eq(solicitud.id, id.data));
   if (!s) notFound();
 
-  const [imagenes, cotejos] = await Promise.all([
+  const [imagenes, cotejos, [comprobante]] = await Promise.all([
     db.select({ lado: verificacionIne.lado, ruta: verificacionIne.ruta, nitidez: verificacionIne.nitidez, brillo: verificacionIne.brillo })
       .from(verificacionIne).where(and(eq(verificacionIne.solicitudId, s.id), isNull(verificacionIne.reemplazadaEn))),
     db.select().from(cotejoIne).where(eq(cotejoIne.solicitudId, s.id)).orderBy(desc(cotejoIne.creadoEn)),
+    db.select({ ruta: comprobanteDomicilio.ruta }).from(comprobanteDomicilio)
+      .where(and(eq(comprobanteDomicilio.solicitudId, s.id), isNull(comprobanteDomicilio.reemplazadaEn))),
   ]);
+  const urlComprobante = comprobante ? await almacen.urlLectura("comprobantes", comprobante.ruta, VIGENCIA_URL_SEG) : null;
 
   // URL temporal por imagen; cada vista queda en la bitácora (spec §3: "registro de cada vista").
   const fotos = await Promise.all(
@@ -39,6 +42,7 @@ export default async function Revisar({ params, searchParams }: { params: Promis
   if (fotos.length) {
     await registrarAuditoria(db, { usuarioId: sesion.id, accion: "ine_vista", solicitudId: s.id, detalle: { lados: fotos.map((f) => f.lado) } });
   }
+  if (urlComprobante) await registrarAuditoria(db, { usuarioId: sesion.id, accion: "comprobante_visto", solicitudId: s.id });
 
   const descifrar = (b: Buffer, c: "curp" | "nss") => {
     try { return cifradorApp().descifrar(deBytes(b), "datos", contextoCampo(s.id, c)); } catch { return "—"; }
@@ -77,6 +81,15 @@ export default async function Revisar({ params, searchParams }: { params: Promis
           );
         })}
       </div>
+
+      {urlComprobante && (
+        <section className="mt-4 rounded-lg border border-gris/40 p-3">
+          <h2 className="font-semibold">Comprobante de domicilio</h2>
+          {/* eslint-disable-next-line @next/next/no-img-element -- URL firmada de corta vida a un bucket privado */}
+          <a href={urlComprobante} target="_blank" rel="noopener noreferrer"><img src={urlComprobante} alt="Comprobante de domicilio" className="mt-2 max-h-96 rounded border border-gris/30" /></a>
+          <p className="mt-1 text-xs text-gris">Clic para ampliar. El enlace vence en {VIGENCIA_URL_SEG / 60} min.</p>
+        </section>
+      )}
 
       <section className="mt-4 rounded-lg border border-gris/40 p-4">
         <h2 className="font-semibold">Verificaciones automáticas</h2>
