@@ -2,23 +2,25 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { comprobanteDomicilio, cotejoIne, solicitud, verificacionIne } from "@imsspira/db";
+import { comprobanteDomicilio, cotejoIne, retoFacial, solicitud, verificacionFacial, verificacionIne } from "@imsspira/db";
 import { almacen } from "@/lib/almacen";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { bd } from "@/lib/bd";
 import { cifradorApp, contextoCampo, deBytes } from "@/lib/cifrado";
 import { ETIQUETA_ESTADO, fechaHora } from "@/lib/etiquetas";
 import { requerirSesion } from "@/lib/sesion";
-import { aprobarIdentidad, pedirNuevasFotos } from "../acciones";
+import { ACCIONES_RETO, nivelCoincidencia } from "@imsspira/core";
+import { aprobarIdentidad, aprobarRostro, pedirNuevasFotos, rechazarRostro } from "../acciones";
 
 export const metadata = { title: "Revisar INE" };
 export const dynamic = "force-dynamic";
 const VIGENCIA_URL_SEG = 120;
 
-export default async function Revisar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function Revisar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }) {
   const sesion = await requerirSesion();
   const { id: idCrudo } = await params;
-  const { error } = await searchParams;
+  const sp = await searchParams;
+  const { error } = sp;
   const id = z.string().uuid().safeParse(idCrudo);
   if (!id.success) notFound();
 
@@ -33,6 +35,14 @@ export default async function Revisar({ params, searchParams }: { params: Promis
     db.select({ ruta: comprobanteDomicilio.ruta }).from(comprobanteDomicilio)
       .where(and(eq(comprobanteDomicilio.solicitudId, s.id), isNull(comprobanteDomicilio.reemplazadaEn))),
   ]);
+  // Verificación facial: selfie, video del reto y qué debía hacer la persona
+  const [rostro] = await db.select().from(verificacionFacial)
+    .where(and(eq(verificacionFacial.solicitudId, s.id), isNull(verificacionFacial.reemplazadaEn)));
+  const [reto] = rostro ? await db.select().from(retoFacial).where(eq(retoFacial.id, rostro.retoId)) : [];
+  const [urlSelfie, urlVideoReto] = rostro
+    ? await Promise.all([almacen.urlLectura("selfies", rostro.rutaFoto, VIGENCIA_URL_SEG), almacen.urlLectura("videos", rostro.rutaVideo, 300)])
+    : [null, null];
+  if (rostro) await registrarAuditoria(db, { usuarioId: sesion.id, accion: "selfie_vista", solicitudId: s.id });
   const urlComprobante = comprobante ? await almacen.urlLectura("comprobantes", comprobante.ruta, VIGENCIA_URL_SEG) : null;
 
   // URL temporal por imagen; cada vista queda en la bitácora (spec §3: "registro de cada vista").
@@ -81,6 +91,58 @@ export default async function Revisar({ params, searchParams }: { params: Promis
           );
         })}
       </div>
+
+      {rostro && urlSelfie && urlVideoReto && (
+        <section className="mt-4 rounded-lg border-2 border-azul p-4">
+          <h2 className="font-semibold">Verificación facial · {rostro.estado === "pendiente" ? "pendiente de tu decisión" : rostro.estado}</h2>
+          {sp.ok === "rostro" && <p role="status" className="mt-2 rounded bg-green-50 p-2 text-sm text-green-900">Verificación facial aprobada.</p>}
+          {reto && (
+            <p className="mt-2 rounded bg-gris/10 p-3 text-sm">
+              <strong>El reto de esta persona era:</strong> {(reto.acciones as string[]).map((a) => ACCIONES_RETO[a as keyof typeof ACCIONES_RETO] ?? a).join(" → ")} → decir en voz alta el código{" "}
+              <strong className="font-mono text-base">{reto.codigo.split("").join(" ")}</strong>. Comprueba que lo haga en ese orden y que diga ese código.
+            </p>
+          )}
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            <div>
+              <h3 className="text-sm font-semibold">Selfie</h3>
+              {/* eslint-disable-next-line @next/next/no-img-element -- URL firmada de corta vida a un bucket privado */}
+              <a href={urlSelfie} target="_blank" rel="noopener noreferrer"><img src={urlSelfie} alt="Selfie" className="mt-1 max-h-80 rounded border border-gris/30" /></a>
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold">Video del reto ({Math.round((rostro.videoDuracionMs ?? 0) / 1000)} s)</h3>
+              <video src={urlVideoReto} controls playsInline className="mt-1 max-h-80 rounded bg-black" />
+            </div>
+          </div>
+          <p className="mt-3 text-sm">
+            <strong>Comparación automática con la INE: </strong>
+            {rostro.comparacion === "lista" && rostro.similitud !== null && (
+              <>similitud <strong>{rostro.similitud.toFixed(2)}</strong> ({nivelCoincidencia(rostro.similitud)}). </>
+            )}
+            {rostro.comparacion === "procesando" && "calculando… recarga en unos segundos. "}
+            {rostro.comparacion === "sin_rostro_selfie" && "no se detectó un rostro claro en la selfie. "}
+            {rostro.comparacion === "sin_rostro_ine" && "no se detectó el rostro en la foto de la INE. "}
+            {(rostro.comparacion === "sin_lectura" || rostro.comparacion === "error") && "no se pudo calcular. "}
+            <span className="text-gris">Es solo una ayuda: las fotos de INE son pequeñas y viejas, por lo que una coincidencia media es normal. Decide tú viendo el video: si el rostro es claramente de otra persona, recházala aunque la similitud no sea tan baja.</span>
+          </p>
+          {rostro.estado === "pendiente" && (
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <form action={aprobarRostro} className="rounded-lg border border-green-700 p-3">
+                <input type="hidden" name="id" value={s.id} />
+                <p className="text-xs text-gris">Es la misma persona de la INE, hizo el reto y no es una foto ni un video previo. Queda a tu nombre.</p>
+                <button className="mt-2 w-full rounded bg-verde px-4 py-2 font-semibold text-white">Aprobar verificación facial</button>
+              </form>
+              <form action={rechazarRostro} className="rounded-lg border border-red-700 p-3">
+                <input type="hidden" name="id" value={s.id} />
+                <label className="block text-xs text-gris">Motivo (se le muestra al cliente)
+                  <input name="motivo" required minLength={5} className="mt-1 w-full rounded border border-gris px-3 py-2 text-sm text-azul" />
+                </label>
+                {sp.error === "motivo_rostro" && <p role="alert" className="mt-1 text-xs text-red-700">Escribe el motivo (mínimo 5 caracteres).</p>}
+                <button className="mt-2 w-full rounded border-2 border-red-700 px-4 py-2 font-semibold text-red-700">Rechazar y pedir otra selfie</button>
+              </form>
+            </div>
+          )}
+        </section>
+      )}
 
       {urlComprobante && (
         <section className="mt-4 rounded-lg border border-gris/40 p-3">

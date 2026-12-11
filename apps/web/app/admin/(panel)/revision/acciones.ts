@@ -3,7 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { cotejoIne, historialCambios, solicitud, verificacionIne } from "@imsspira/db";
+import { cotejoIne, historialCambios, solicitud, verificacionFacial, verificacionIne } from "@imsspira/db";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { bd } from "@/lib/bd";
 import { requerirSesion } from "@/lib/sesion";
@@ -47,5 +47,38 @@ export async function pedirNuevasFotos(datos: FormData): Promise<void> {
   });
   revalidatePath("/admin/revision");
   revalidatePath("/admin");
+  redirect("/admin/revision");
+}
+
+/** Una persona confirma, viendo el video, que la selfie es del titular de la INE y que cumplió el reto (no es una foto ni un video previo). */
+export async function aprobarRostro(datos: FormData): Promise<void> {
+  const sesion = await requerirSesion();
+  const id = z.string().uuid().parse(datos.get("id"));
+  await bd().transaction(async (tx) => {
+    const [v] = await tx.select({ id: verificacionFacial.id }).from(verificacionFacial)
+      .where(and(eq(verificacionFacial.solicitudId, id), isNull(verificacionFacial.reemplazadaEn), eq(verificacionFacial.estado, "pendiente"))).for("update");
+    if (!v) return; // otra persona ya lo resolvió
+    await tx.update(verificacionFacial).set({ estado: "aprobada", revisadoPor: sesion.id, revisadoEn: new Date() }).where(eq(verificacionFacial.id, v.id));
+    await registrarAuditoria(tx, { usuarioId: sesion.id, accion: "rostro_aprobado", solicitudId: id });
+  });
+  revalidatePath("/admin/revision");
+  redirect(`/admin/revision/${id}?ok=rostro`);
+}
+
+/** El video no cumple el reto, el rostro no coincide o no se ve bien: se descarta y el cliente repite la selfie. Exige motivo (se le muestra). */
+export async function rechazarRostro(datos: FormData): Promise<void> {
+  const sesion = await requerirSesion();
+  const id = z.string().uuid().parse(datos.get("id"));
+  const motivo = String(datos.get("motivo") ?? "").trim();
+  if (motivo.length < 5) redirect(`/admin/revision/${id}?error=motivo_rostro`);
+  await bd().transaction(async (tx) => {
+    const [v] = await tx.select({ id: verificacionFacial.id }).from(verificacionFacial)
+      .where(and(eq(verificacionFacial.solicitudId, id), isNull(verificacionFacial.reemplazadaEn), eq(verificacionFacial.estado, "pendiente"))).for("update");
+    if (!v) return;
+    const ahora = new Date();
+    await tx.update(verificacionFacial).set({ estado: "rechazada", revisadoPor: sesion.id, revisadoEn: ahora, motivo: motivo.slice(0, 300), reemplazadaEn: ahora }).where(eq(verificacionFacial.id, v.id));
+    await registrarAuditoria(tx, { usuarioId: sesion.id, accion: "rostro_rechazado", solicitudId: id, detalle: { motivo: motivo.slice(0, 300) } });
+  });
+  revalidatePath("/admin/revision");
   redirect("/admin/revision");
 }

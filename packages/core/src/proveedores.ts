@@ -14,7 +14,7 @@ export interface ProveedorOCR {
   leerTexto(imagenes: { frente: Uint8Array; reverso?: Uint8Array }): Promise<TextoLeido | null>;
 }
 
-export type BucketPrivado = "ine" | "selfies" | "videos" | "documentos" | "comprobantes" | "configuracion";
+export type BucketPrivado = "ine" | "selfies" | "videos" | "documentos" | "comprobantes" | "configuracion" | "modelos";
 
 export interface AlmacenArchivos {
   /** URL de subida directa y de corta vida: el navegador sube sin pasar por el servidor. */

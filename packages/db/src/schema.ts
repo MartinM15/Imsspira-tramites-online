@@ -316,3 +316,45 @@ export const lecturaIne = pgTable(
   },
   (t) => [index().on(t.solicitudId)],
 );
+
+// Selfie con prueba de vida (migración 0011)
+export const retoFacial = pgTable(
+  "reto_facial",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+    tokenId: uuid("token_id").notNull().references(() => tokenEnlace.id),
+    acciones: jsonb("acciones").$type<[string, string]>().notNull(),
+    codigo: text("codigo").notNull(),
+    creadoEn: fecha("creado_en").notNull().defaultNow(),
+    expiraEn: fecha("expira_en").notNull(),
+    usadoEn: fecha("usado_en"),
+  },
+  (t) => [index().on(t.solicitudId)],
+);
+
+export const verificacionFacial = pgTable(
+  "verificacion_facial",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
+    retoId: uuid("reto_id").notNull().unique().references(() => retoFacial.id),
+    rutaFoto: text("ruta_foto").notNull().unique(),
+    fotoBytes: integer("foto_bytes").notNull(),
+    rutaVideo: text("ruta_video").notNull().unique(),
+    videoBytes: integer("video_bytes").notNull(),
+    videoMime: text("video_mime").notNull(),
+    videoDuracionMs: integer("video_duracion_ms"),
+    comparacion: text("comparacion", { enum: ["procesando", "lista", "sin_rostro_selfie", "sin_rostro_ine", "sin_lectura", "error"] }).notNull().default("procesando"),
+    similitud: numeric("similitud", { mode: "number" }),
+    msComparacion: integer("ms_comparacion"),
+    proveedor: text("proveedor"),
+    estado: text("estado", { enum: ["pendiente", "aprobada", "rechazada"] }).notNull().default("pendiente"),
+    revisadoPor: uuid("revisado_por").references(() => usuarioPanel.id),
+    revisadoEn: fecha("revisado_en"),
+    motivo: text("motivo"),
+    creadoEn: fecha("creado_en").notNull().defaultNow(),
+    reemplazadaEn: fecha("reemplazada_en"),
+  },
+  (t) => [uniqueIndex("un_rostro_vigente").on(t.solicitudId).where(sql`${t.reemplazadaEn} is null`), index().on(t.solicitudId)],
+);

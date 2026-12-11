@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { esBorrador, valoresPendientes } from "@imsspira/core";
-import { solicitud } from "@imsspira/db";
+import { solicitud, verificacionFacial } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { entorno, permitirBorrador } from "@/lib/entorno";
 import { configLegal } from "@/lib/legal";
@@ -11,7 +11,11 @@ import { cerrarSesion } from "../acciones";
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const sesion = await requerirSesion();
   const borrador = esBorrador(configLegal);
-  const [{ pendientes } = { pendientes: 0 }] = await bd().select({ pendientes: count() }).from(solicitud).where(eq(solicitud.estado, "revision_manual"));
+  const [[ine = { n: 0 }], [rostros = { n: 0 }]] = await Promise.all([
+    bd().select({ n: count() }).from(solicitud).where(eq(solicitud.estado, "revision_manual")),
+    bd().select({ n: count() }).from(verificacionFacial).where(and(eq(verificacionFacial.estado, "pendiente"), isNull(verificacionFacial.reemplazadaEn))),
+  ]);
+  const pendientes = ine.n + rostros.n;
   return (
     <>
       <nav className="-mx-6 -mt-6 mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-gris/30 bg-white px-6 py-3 text-sm font-semibold">

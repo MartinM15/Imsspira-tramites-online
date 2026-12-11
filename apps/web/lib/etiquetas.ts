@@ -24,4 +24,6 @@ export const ETIQUETA_ACCION: Record<string, string> = {
   video_visto: "Se vio el video de aceptación", documentos_firmados: "Documentos firmados", documento_firmado_descargado: "Se descargó un documento firmado",
   pago_confirmado: "Pago confirmado", pago_anulado: "Pago anulado", dato_copiado: "Se copió un dato (CURP o NSS)",
   pagado_marcado: "Marcado como pagado", pagado_desmarcado: "Desmarcado como pagado",
+  selfie_subida: "El cliente grabó su selfie con prueba de vida", selfie_vista: "Se vieron la selfie y el video del reto",
+  rostro_aprobado: "Verificación facial aprobada", rostro_rechazado: "Verificación facial rechazada (se pidió otra selfie)",
 };

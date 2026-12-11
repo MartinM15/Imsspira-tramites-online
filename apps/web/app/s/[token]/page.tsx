@@ -1,7 +1,7 @@
 import Image from "next/image";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { esBorrador, formatearCodigo, type EstadoEnlace } from "@imsspira/core";
-import { comprobanteDomicilio, datosAdicionales, firma, verificacionIne } from "@imsspira/db";
+import { comprobanteDomicilio, datosAdicionales, firma, verificacionFacial, verificacionIne } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { documentosDelTramite } from "@/lib/documentos-datos";
 import { resolverEnlace } from "@/lib/firmante";
@@ -20,14 +20,18 @@ const MENSAJE: Record<Exclude<EstadoEnlace, "valido"> | "invalido", { titulo: st
   invalido: { titulo: "Este enlace no es válido", texto: "Revisa que lo hayas copiado completo o pide uno nuevo a tu asesor." },
 };
 
-function pasoDe(estado: string, tieneDatos: boolean): Paso {
+type Rostro = "ninguno" | "pendiente" | "aprobada";
+
+function pasoDe(estado: string, tieneDatos: boolean, rostro: Rostro): Paso {
   if (estado === "creada" || estado === "enviada") return "consentimiento";
   if (estado === "abierta") return "ine";
   if (estado === "revision_manual") return "revision";
   if (estado === "error_datos") return "pausa";
-  if (estado === "ine_ok" || estado === "rostro_ok") return tieneDatos ? "documentos" : "datos";
+  // La selfie se pide justo tras la INE. El cliente sigue con sus datos mientras se aprueba: solo la FIRMA espera.
+  if (estado === "ine_ok" || estado === "rostro_ok") return tieneDatos ? "documentos" : rostro === "ninguno" ? "selfie" : "datos";
   if (estado === "datos_confirmados") return "honorarios";
-  return "firma"; // honorarios_aceptados (el estado "firmada" se atiende aparte: el enlace ya quedó usado)
+  // honorarios_aceptados (el estado "firmada" se atiende aparte: el enlace ya quedó usado)
+  return rostro === "ninguno" ? "selfie" : rostro === "pendiente" ? "espera_rostro" : "firma";
 }
 
 // Solo lectura: abrir el enlace no cambia nada (las vistas previas de WhatsApp también lo piden).
@@ -91,13 +95,19 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
   }
 
   const db = bd();
-  const [ine, [d], [comprobante]] = await Promise.all([
+  const [ine, [d], [comprobante], [rostroVigente], [rostroRechazado]] = await Promise.all([
     db.select({ lado: verificacionIne.lado }).from(verificacionIne)
       .where(and(eq(verificacionIne.solicitudId, e.solicitudId), isNull(verificacionIne.reemplazadaEn))),
     db.select().from(datosAdicionales).where(eq(datosAdicionales.solicitudId, e.solicitudId)),
     db.select({ id: comprobanteDomicilio.id }).from(comprobanteDomicilio)
       .where(and(eq(comprobanteDomicilio.solicitudId, e.solicitudId), isNull(comprobanteDomicilio.reemplazadaEn))),
+    db.select({ estado: verificacionFacial.estado }).from(verificacionFacial)
+      .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), isNull(verificacionFacial.reemplazadaEn))),
+    db.select({ motivo: verificacionFacial.motivo }).from(verificacionFacial)
+      .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), eq(verificacionFacial.estado, "rechazada"), isNotNull(verificacionFacial.reemplazadaEn)))
+      .orderBy(desc(verificacionFacial.revisadoEn)).limit(1),
   ]);
+  const rostro: Rostro = !rostroVigente ? "ninguno" : rostroVigente.estado === "aprobada" ? "aprobada" : "pendiente";
   // Los datos son del propio firmante: se le devuelven para que pueda corregirlos.
   const datos: ValoresDatos | null = d ? {
     calle: d.calle, numExterior: d.numExterior, numInterior: d.numInterior ?? "", colonia: d.colonia, codigoPostal: d.codigoPostal,
@@ -105,7 +115,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
     ref1Nombre: d.ref1Nombre, ref1Telefono: d.ref1Telefono, ref2Nombre: d.ref2Nombre, ref2Telefono: d.ref2Telefono,
   } : null;
 
-  const paso = pasoDe(e.estado, d !== undefined);
+  const paso = pasoDe(e.estado, d !== undefined, rostro);
   // La huella de lo que el firmante está a punto de revisar: al confirmar se compara con la vigente.
   const necesitaDocs = paso === "documentos" || paso === "honorarios";
   const docs = necesitaDocs ? await documentosDelTramite(e.solicitudId) : null;
@@ -123,6 +133,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
         paso={paso}
         hashDocumentos={hashDocumentos}
         aceptacion={aceptacion}
+        motivoRostro={!rostroVigente ? (rostroRechazado?.motivo ?? null) : null}
         comprobanteSubido={comprobante !== undefined}
         nombre={e.nombre}
         textoConsentimiento={configLegal.aviso_privacidad.texto_consentimiento}

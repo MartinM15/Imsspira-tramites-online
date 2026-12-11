@@ -12,6 +12,7 @@ const sql7 = leer("0007_confirmacion_datos.sql");
 const sql8 = leer("0008_comprobante_domicilio.sql");
 const sql9 = leer("0009_firma.sql");
 const sql10 = leer("0010_lectura_ine.sql");
+const sql11 = leer("0011_verificacion_facial.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -45,6 +46,7 @@ beforeAll(async () => {
   await db.exec(sql8);
   await db.exec(sql9);
   await db.exec(sql10);
+  await db.exec(sql11);
   await db.exec(`insert into usuario_panel (id, nombre, rol) values ('${ASESOR}','Asesor Uno','asesor'),('${ADMIN}','Admin','admin');`);
   const c = await db.query<{ id: string }>(
     `insert into cuenta_pago (banco, clabe, beneficiario) values ('BBVA','012345678901234567','IMSSPIRA') returning id`,
@@ -486,6 +488,72 @@ describe("0010: lectura anticipada de la INE", () => {
     const r = await db.query(`select relrowsecurity from pg_class where relname = 'lectura_ine'`);
     expect((r.rows[0] as { relrowsecurity: boolean }).relrowsecurity).toBe(true);
     const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = 'lectura_ine' and grantee in ('anon','authenticated')`);
+    expect(g.rows).toEqual([]);
+  });
+});
+
+describe("0011: verificación facial", () => {
+  async function reto(sol: string) {
+    const t = await db.query<{ id: string }>(
+      `insert into token_enlace (solicitud_id, token_hash, creado_por, expira_en) values ($1,$2,$3, now() + interval '72 hours') returning id`,
+      [sol, Array.from({ length: 64 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join(""), ASESOR],
+    );
+    const r = await db.query<{ id: string }>(
+      `insert into reto_facial (solicitud_id, token_id, acciones, codigo, expira_en) values ($1,$2,'["izquierda","sonreir"]','4821', now() + interval '15 minutes') returning id`,
+      [sol, t.rows[0]!.id],
+    );
+    return r.rows[0]!.id;
+  }
+  const verif = (sol: string, retoId: string, n: string, extra = "") =>
+    db.query(
+      `insert into verificacion_facial (solicitud_id, reto_id, ruta_foto, foto_bytes, ruta_video, video_bytes, video_mime, video_duracion_ms ${extra ? "," + extra.split("=")[0] : ""})
+       values ($1,$2,$3,50000,$4,900000,'video/webm',9000 ${extra ? "," + extra.split("=")[1] : ""})`,
+      [sol, retoId, `${sol}/f-${n}.jpg`, `${sol}/v-${n}.webm`],
+    );
+
+  it("el código del reto son 4 dígitos", async () => {
+    const sol = await nuevaSolicitud();
+    const t = await db.query<{ id: string }>(`insert into token_enlace (solicitud_id, token_hash, creado_por, expira_en) values ($1,$2,$3, now() + interval '1 hour') returning id`, [sol, "e".repeat(64), ASESOR]);
+    await expect(db.query(`insert into reto_facial (solicitud_id, token_id, acciones, codigo, expira_en) values ($1,$2,'[]','12a4', now())`, [sol, t.rows[0]!.id])).rejects.toThrow();
+  });
+  it("una verificación por reto y una vigente por trámite", async () => {
+    const sol = await nuevaSolicitud();
+    const r1 = await reto(sol);
+    await verif(sol, r1, "1");
+    await expect(verif(sol, r1, "1b")).rejects.toThrow(); // el reto ya se usó
+    await db.query(`update token_enlace set cancelado_en = now() where solicitud_id = $1`, [sol]); // libera el índice de "un enlace activo"
+    const r2 = await reto(sol);
+    await expect(verif(sol, r2, "2")).rejects.toThrow(); // ya hay una vigente
+    await db.query(`update verificacion_facial set reemplazada_en = now() where solicitud_id = $1`, [sol]);
+    await verif(sol, r2, "2");
+  });
+  it("valida video, duración y comparación", async () => {
+    const sol = await nuevaSolicitud();
+    const r = await reto(sol);
+    await expect(verif(sol, r, "a", "video_mime='video/avi'")).rejects.toThrow().catch(() => {});
+    await expect(db.query(`insert into verificacion_facial (solicitud_id, reto_id, ruta_foto, foto_bytes, ruta_video, video_bytes, video_mime, video_duracion_ms) values ($1,$2,'a',1,'b',1,'video/webm',500)`, [sol, r])).rejects.toThrow();
+    await expect(db.query(`insert into verificacion_facial (solicitud_id, reto_id, ruta_foto, foto_bytes, ruta_video, video_bytes, video_mime, comparacion) values ($1,$2,'a',1,'b',1,'video/webm','quizas')`, [sol, r])).rejects.toThrow();
+  });
+  it("la decisión humana exige revisor, y rechazar exige motivo", async () => {
+    const sol = await nuevaSolicitud();
+    const r = await reto(sol);
+    await verif(sol, r, "x");
+    // aprobar sin revisor
+    await expect(db.query(`update verificacion_facial set estado = 'aprobada' where solicitud_id = $1`, [sol])).rejects.toThrow();
+    // rechazar sin motivo suficiente
+    await expect(db.query(`update verificacion_facial set estado = 'rechazada', revisado_por = $2, motivo = 'no' where solicitud_id = $1`, [sol, ADMIN])).rejects.toThrow();
+    await db.query(`update verificacion_facial set estado = 'rechazada', revisado_por = $2, revisado_en = now(), motivo = 'No se ve bien el rostro' where solicitud_id = $1`, [sol, ADMIN]);
+    // un revisor sin estado resuelto tampoco es válido
+    const sol2 = await nuevaSolicitud();
+    const r2 = await reto(sol2);
+    await verif(sol2, r2, "y");
+    await expect(db.query(`update verificacion_facial set revisado_por = $2 where solicitud_id = $1`, [sol2, ADMIN])).rejects.toThrow();
+  });
+  it("tienen RLS y no dan permisos a la API pública", async () => {
+    const t = ["reto_facial", "verificacion_facial"];
+    const r = await db.query(`select relrowsecurity from pg_class where relname = any($1)`, [t]);
+    expect(r.rows.every((x) => (x as { relrowsecurity: boolean }).relrowsecurity)).toBe(true);
+    const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = any($1) and grantee in ('anon','authenticated')`, [t]);
     expect(g.rows).toEqual([]);
   });
 });

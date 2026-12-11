@@ -8,11 +8,12 @@ import { TarjetaFoto } from "./foto";
 import { RevisionDocumentos } from "./revision";
 import { AceptacionHonorarios, type DatosAceptacion } from "./honorarios";
 import { FirmaFinal } from "./firma";
+import { EsperaRostro, Selfie } from "./selfie";
 
-export type Paso = "consentimiento" | "ine" | "datos" | "documentos" | "honorarios" | "firma" | "revision" | "pausa";
+export type Paso = "consentimiento" | "ine" | "selfie" | "espera_rostro" | "datos" | "documentos" | "honorarios" | "firma" | "revision" | "pausa";
 
 const ETAPAS = ["Consentimiento", "INE", "Selfie", "Datos", "Revisión", "Honorarios", "Firma"];
-const ETAPA_DE: Record<Paso, number> = { consentimiento: 0, ine: 1, datos: 3, documentos: 4, honorarios: 5, firma: 6, revision: 1, pausa: 1 };
+const ETAPA_DE: Record<Paso, number> = { consentimiento: 0, ine: 1, selfie: 2, espera_rostro: 6, datos: 3, documentos: 4, honorarios: 5, firma: 6, revision: 1, pausa: 1 };
 
 const boton = "min-h-12 w-full rounded-lg px-4 py-3 text-lg font-semibold disabled:opacity-60";
 const botonVerde = `${boton} bg-verde text-white`;
@@ -33,7 +34,7 @@ function Progreso({ actual }: { actual: number }) {
 
 export function Flujo(p: {
   token: string; paso: Paso; nombre: string; textoConsentimiento: string; ineSubida: { frente: boolean; reverso: boolean };
-  datos: ValoresDatos | null; hashDocumentos: string | null; comprobanteSubido: boolean; aceptacion: DatosAceptacion | null;
+  datos: ValoresDatos | null; hashDocumentos: string | null; comprobanteSubido: boolean; aceptacion: DatosAceptacion | null; motivoRostro: string | null;
 }) {
   return (
     <>
@@ -51,6 +52,8 @@ export function Flujo(p: {
         )}
         {p.paso === "documentos" && p.hashDocumentos && <RevisionDocumentos token={p.token} hash={p.hashDocumentos} datos={p.datos} comprobanteSubido={p.comprobanteSubido} />}
         {p.paso === "honorarios" && p.aceptacion && <AceptacionHonorarios token={p.token} a={p.aceptacion} />}
+        {p.paso === "selfie" && <Selfie token={p.token} motivoRechazo={p.motivoRostro} />}
+        {p.paso === "espera_rostro" && <EsperaRostro />}
         {p.paso === "firma" && <FirmaFinal token={p.token} />}
         {p.paso === "revision" && (
           <Aviso titulo="Tu identificación está en revisión">

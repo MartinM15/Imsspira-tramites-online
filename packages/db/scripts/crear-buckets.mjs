@@ -10,6 +10,7 @@ const BUCKETS = [
   { id: "selfies", limite: 10 * MB, tipos: ["image/jpeg", "image/png", "image/webp"] },
   { id: "videos", limite: 50 * MB, tipos: ["video/webm", "video/mp4", "video/quicktime"] }, // 50 MB = tope del plan gratuito
   { id: "documentos", limite: 20 * MB, tipos: ["application/pdf"] },
+  { id: "modelos", limite: 50 * MB, tipos: ["application/octet-stream"] }, // modelos de reconocimiento facial
   { id: "configuracion", limite: 2 * MB, tipos: ["image/png"] }, // firma del representante legal
   { id: "comprobantes", limite: 10 * MB, tipos: ["image/jpeg", "image/png", "image/webp"] }, // comprobante de domicilio
 ];
