@@ -1,9 +1,10 @@
 import Image from "next/image";
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { esBorrador, formatearCodigo, type EstadoEnlace } from "@imsspira/core";
-import { comprobanteDomicilio, datosAdicionales, firma, verificacionFacial, verificacionIne } from "@imsspira/db";
+import { comprobanteDomicilio, cotejoIne, datosAdicionales, firma, verificacionFacial, verificacionIne } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { documentosDelTramite } from "@/lib/documentos-datos";
+import { faltantesIdentidad } from "@/lib/identidad";
 import { resolverEnlace } from "@/lib/firmante";
 import { configLegal } from "@/lib/legal";
 import { Flujo, type Paso } from "./flujo";
@@ -22,17 +23,28 @@ const MENSAJE: Record<Exclude<EstadoEnlace, "valido"> | "invalido", { titulo: st
 
 type Rostro = "ninguno" | "pendiente" | "aprobada";
 
+/**
+ * El cliente NUNCA espera a que el equipo revise: avanza paso a paso. Si luego se rechaza la INE o la selfie, ese paso se
+ * le vuelve a pedir AL FINAL (ver la rama "firmada" de abajo). Con FIRMA_ESPERA_VERIFICACION=1 la firma espera la aprobación.
+ */
 function pasoDe(estado: string, tieneDatos: boolean, rostro: Rostro): Paso {
+  const esperaVerificacion = process.env.FIRMA_ESPERA_VERIFICACION === "1";
   if (estado === "creada" || estado === "enviada") return "consentimiento";
   if (estado === "abierta") return "ine";
-  if (estado === "revision_manual") return "revision";
   if (estado === "error_datos") return "pausa";
-  // La selfie se pide justo tras la INE. El cliente sigue con sus datos mientras se aprueba: solo la FIRMA espera.
-  if (estado === "ine_ok" || estado === "rostro_ok") return tieneDatos ? "documentos" : rostro === "ninguno" ? "selfie" : "datos";
+  // "revision_manual" es el estado antiguo (cuando esa revisión frenaba al cliente): hoy se trata como INE ya enviada.
+  if (estado === "ine_ok" || estado === "rostro_ok" || estado === "revision_manual") return tieneDatos ? "documentos" : rostro === "ninguno" ? "selfie" : "datos";
   if (estado === "datos_confirmados") return "honorarios";
-  // honorarios_aceptados (el estado "firmada" se atiende aparte: el enlace ya quedó usado)
-  return rostro === "ninguno" ? "selfie" : rostro === "pendiente" ? "espera_rostro" : "firma";
+  // honorarios_aceptados (el estado "firmada" se atiende aparte)
+  if (esperaVerificacion) return rostro === "ninguno" ? "selfie" : rostro === "pendiente" ? "espera_rostro" : "firma";
+  return "firma";
 }
+
+const DOCS_FIRMADOS = [
+  { tipo: "prestacion", etiqueta: "Contrato de prestación de servicios" },
+  { tipo: "compromiso", etiqueta: "Compromiso y honorarios" },
+  { tipo: "constancia", etiqueta: "Constancia de firma" },
+];
 
 // Solo lectura: abrir el enlace no cambia nada (las vistas previas de WhatsApp también lo piden).
 export default async function Firmante({ params }: { params: Promise<{ token: string }> }) {
@@ -51,21 +63,55 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
     </>
   );
 
-  // Ya firmó: el enlace quedó "usado", pero durante su vigencia original puede descargar sus documentos.
-  if (e && e.estado === "firmada" && e.estadoEnlace === "usado" && new Date() < e.expira) {
-    const [f] = await bd().select({ codigo: firma.codigoVerificacion }).from(firma).where(eq(firma.solicitudId, e.solicitudId));
-    const docs = [
-      { tipo: "prestacion", etiqueta: "Contrato de prestación de servicios" },
-      { tipo: "compromiso", etiqueta: "Compromiso y honorarios" },
-      { tipo: "constancia", etiqueta: "Constancia de firma" },
-    ];
+  const db = bd();
+
+  // Ya firmó. El enlace sigue sirviendo (hasta su vencimiento original) para descargar sus documentos y, si el equipo
+  // rechazó su INE o su selfie, para REPETIR ese paso al final.
+  if (e && e.estado === "firmada" && (e.estadoEnlace === "usado" || e.estadoEnlace === "valido") && new Date() < e.expira) {
+    const [[f], falta, [rechazoIne], [rechazoRostro], ine] = await Promise.all([
+      db.select({ codigo: firma.codigoVerificacion }).from(firma).where(eq(firma.solicitudId, e.solicitudId)),
+      faltantesIdentidad(e.solicitudId),
+      db.select({ motivo: cotejoIne.motivo }).from(cotejoIne)
+        .where(and(eq(cotejoIne.solicitudId, e.solicitudId), eq(cotejoIne.proveedor, "revision_manual"), eq(cotejoIne.resultado, "rechazado")))
+        .orderBy(desc(cotejoIne.creadoEn)).limit(1),
+      db.select({ motivo: verificacionFacial.motivo }).from(verificacionFacial)
+        .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), eq(verificacionFacial.estado, "rechazada"), isNotNull(verificacionFacial.reemplazadaEn)))
+        .orderBy(desc(verificacionFacial.revisadoEn)).limit(1),
+      db.select({ lado: verificacionIne.lado }).from(verificacionIne)
+        .where(and(eq(verificacionIne.solicitudId, e.solicitudId), isNull(verificacionIne.reemplazadaEn))),
+    ]);
+    const pendientes = [falta.ine && "las fotos de tu INE", falta.rostro && "tu selfie de verificación"].filter(Boolean) as string[];
+
+    if (e.estadoEnlace === "valido" && pendientes.length) {
+      return (
+        <main className="mx-auto max-w-md p-6">
+          {cabecera}
+          <p role="status" className="mt-6 rounded-lg border border-green-700 bg-green-50 p-3 text-sm text-green-900">
+            <strong>✔ Tus documentos ya están firmados.</strong> Solo falta repetir {pendientes.join(" y ")}: tu asesor revisó ese paso y necesita que lo vuelvas a hacer.
+          </p>
+          <div className="mt-4">
+            <Flujo
+              token={token} paso={falta.ine ? "ine" : "selfie"} hashDocumentos={null} aceptacion={null} nombre={e.nombre} datos={null}
+              textoConsentimiento="" comprobanteSubido={true} motivoRostro={rechazoRostro?.motivo ?? null} motivoIne={rechazoIne?.motivo ?? null}
+              ineSubida={{ frente: ine.some((i) => i.lado === "frente"), reverso: ine.some((i) => i.lado === "reverso") }}
+            />
+          </div>
+        </main>
+      );
+    }
+
     return (
       <main className="mx-auto max-w-md p-6">
         {cabecera}
         <h1 className="mt-6 text-2xl font-bold">✔ Documentos firmados</h1>
         <p className="mt-2 text-sm">Gracias, {e.nombre.trim().split(/\s+/)[0]}. Tu firma quedó registrada. Descarga y guarda tus documentos:</p>
+        {pendientes.length > 0 && (
+          <p role="status" className="mt-3 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+            Tu asesor te enviará un enlace nuevo para repetir {pendientes.join(" y ")}.
+          </p>
+        )}
         <div className="mt-4 grid gap-3">
-          {docs.map((d) => (
+          {DOCS_FIRMADOS.map((d) => (
             <a key={d.tipo} href={`/s/${token}/firmado/${d.tipo}`} target="_blank" rel="noopener noreferrer"
               className="min-h-12 rounded-lg border-2 border-azul px-4 py-3 text-center text-lg font-semibold text-azul">
               {d.etiqueta}<span className="block text-xs font-normal text-gris">Descargar PDF</span>
@@ -94,8 +140,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
     );
   }
 
-  const db = bd();
-  const [ine, [d], [comprobante], [rostroVigente], [rostroRechazado]] = await Promise.all([
+  const [ine, [d], [comprobante], [rostroVigente], [rostroRechazado], [ineRechazada]] = await Promise.all([
     db.select({ lado: verificacionIne.lado }).from(verificacionIne)
       .where(and(eq(verificacionIne.solicitudId, e.solicitudId), isNull(verificacionIne.reemplazadaEn))),
     db.select().from(datosAdicionales).where(eq(datosAdicionales.solicitudId, e.solicitudId)),
@@ -106,6 +151,9 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
     db.select({ motivo: verificacionFacial.motivo }).from(verificacionFacial)
       .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), eq(verificacionFacial.estado, "rechazada"), isNotNull(verificacionFacial.reemplazadaEn)))
       .orderBy(desc(verificacionFacial.revisadoEn)).limit(1),
+    db.select({ motivo: cotejoIne.motivo }).from(cotejoIne)
+      .where(and(eq(cotejoIne.solicitudId, e.solicitudId), eq(cotejoIne.proveedor, "revision_manual"), eq(cotejoIne.resultado, "rechazado")))
+      .orderBy(desc(cotejoIne.creadoEn)).limit(1),
   ]);
   const rostro: Rostro = !rostroVigente ? "ninguno" : rostroVigente.estado === "aprobada" ? "aprobada" : "pendiente";
   // Los datos son del propio firmante: se le devuelven para que pueda corregirlos.
@@ -134,6 +182,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
         hashDocumentos={hashDocumentos}
         aceptacion={aceptacion}
         motivoRostro={!rostroVigente ? (rostroRechazado?.motivo ?? null) : null}
+        motivoIne={ine.length < 2 ? (ineRechazada?.motivo ?? null) : null}
         comprobanteSubido={comprobante !== undefined}
         nombre={e.nombre}
         textoConsentimiento={configLegal.aviso_privacidad.texto_consentimiento}

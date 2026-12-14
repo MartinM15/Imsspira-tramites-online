@@ -132,7 +132,7 @@ const TEXTO_ENLACE: Record<EstadoEnlaceUI, string> = {
 };
 
 /** Genera (o regenera) el enlace de firma. El enlace se muestra una sola vez: en la BD solo queda su hash. */
-export function AccionesEnlace(p: { id: string; estado: EstadoEnlaceUI; expira: string | null; puedeGenerar: boolean }) {
+export function AccionesEnlace(p: { id: string; estado: EstadoEnlaceUI; expira: string | null; puedeGenerar: boolean; repetir?: string | null }) {
   const [abierto, setAbierto] = useState(false);
   const [r, setR] = useState<EnlaceGenerado>();
   const [copiado, setCopiado] = useState(false);
@@ -148,9 +148,10 @@ export function AccionesEnlace(p: { id: string; estado: EstadoEnlaceUI; expira: 
     <div className="text-xs">
       <div className="font-semibold">{TEXTO_ENLACE[p.estado]}</div>
       {p.estado === "valido" && p.expira && <div className="text-gris">hasta {p.expira}</div>}
-      {p.puedeGenerar && p.estado !== "usado" && (
+      {p.repetir && <div className="mt-1 max-w-48 rounded bg-amber-50 p-1.5 text-amber-900">Falta repetir: {p.repetir}</div>}
+      {p.puedeGenerar && (p.estado !== "usado" || p.repetir) && (
         <button type="button" onClick={() => setAbierto(true)} className="mt-1 rounded border border-azul px-2 py-1 font-semibold">
-          {regenera ? "Regenerar enlace" : "Generar enlace"}
+          {p.repetir ? "Enviar enlace para repetirlo" : regenera ? "Regenerar enlace" : "Generar enlace"}
         </button>
       )}
 

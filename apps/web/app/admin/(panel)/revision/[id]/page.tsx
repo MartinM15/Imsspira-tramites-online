@@ -8,6 +8,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { bd } from "@/lib/bd";
 import { cifradorApp, contextoCampo, deBytes } from "@/lib/cifrado";
 import { ETIQUETA_ESTADO, fechaHora } from "@/lib/etiquetas";
+import { estadoIdentidad } from "@/lib/identidad";
 import { requerirSesion } from "@/lib/sesion";
 import { ACCIONES_RETO, nivelCoincidencia } from "@imsspira/core";
 import { aprobarIdentidad, aprobarRostro, pedirNuevasFotos, rechazarRostro } from "../acciones";
@@ -57,7 +58,8 @@ export default async function Revisar({ params, searchParams }: { params: Promis
   const descifrar = (b: Buffer, c: "curp" | "nss") => {
     try { return cifradorApp().descifrar(deBytes(b), "datos", contextoCampo(s.id, c)); } catch { return "—"; }
   };
-  const pendiente = s.estado === "revision_manual";
+  const identidad = await estadoIdentidad(s.id);
+  const pendiente = identidad.ine === "en_revision" || s.estado === "revision_manual";
   const lado = (l: string) => fotos.find((f) => f.lado === l);
 
   return (

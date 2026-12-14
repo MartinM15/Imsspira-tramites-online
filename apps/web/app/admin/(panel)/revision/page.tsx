@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import { solicitud, verificacionFacial } from "@imsspira/db";
 import { bd } from "@/lib/bd";
+import { ineEnRevision } from "@/lib/identidad";
 import { fechaHora } from "@/lib/etiquetas";
 import { requerirSesion } from "@/lib/sesion";
 
@@ -12,7 +13,7 @@ export default async function Bandeja() {
   await requerirSesion();
   const [filas, rostros] = await Promise.all([
     bd().select({ id: solicitud.id, folio: solicitud.folio, nombre: solicitud.nombre, desde: solicitud.creadoEn })
-      .from(solicitud).where(eq(solicitud.estado, "revision_manual")).orderBy(asc(solicitud.creadoEn)),
+      .from(solicitud).where(and(ineEnRevision, ne(solicitud.estado, "cancelada"))).orderBy(asc(solicitud.creadoEn)),
     bd().select({ id: solicitud.id, folio: solicitud.folio, nombre: solicitud.nombre, desde: verificacionFacial.creadoEn })
       .from(verificacionFacial).innerJoin(solicitud, eq(solicitud.id, verificacionFacial.solicitudId))
       .where(and(eq(verificacionFacial.estado, "pendiente"), isNull(verificacionFacial.reemplazadaEn))).orderBy(asc(verificacionFacial.creadoEn)),
@@ -22,7 +23,7 @@ export default async function Bandeja() {
     <>
       <h1 className="text-2xl font-bold">Revisión manual</h1>
       <h2 className="mt-4 text-lg font-bold">Verificación facial pendiente <span className="text-sm font-normal text-gris">({rostros.length})</span></h2>
-      <p className="mt-1 text-sm text-gris">Selfie y video del reto de prueba de vida. El cliente no puede firmar hasta que se aprueben.</p>
+      <p className="mt-1 text-sm text-gris">Selfie y video del reto de prueba de vida. El cliente <strong>no está esperando</strong>: sigue su proceso. Si rechazas, se le vuelve a pedir ese paso al final.</p>
       <div className="mt-2 overflow-x-auto">
         <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
           <thead><tr className="border-b-2 border-azul">{["Folio", "Cliente", "Enviada", ""].map((h) => <th key={h} className="px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
@@ -39,7 +40,7 @@ export default async function Bandeja() {
       </div>
 
       <h2 className="mt-8 text-lg font-bold">INE sin validar <span className="text-sm font-normal text-gris">({filas.length})</span></h2>
-      <p className="mt-1 text-sm text-gris">Trámites cuya INE no se pudo validar automáticamente. Compara la credencial con los datos capturados.</p>
+      <p className="mt-1 text-sm text-gris">Trámites cuya INE no se pudo validar automáticamente. El cliente <strong>no está esperando</strong>. Compara la credencial con los datos capturados.</p>
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
           <thead><tr className="border-b-2 border-azul">{["Folio", "Cliente", "Creado", ""].map((h) => <th key={h} className="px-2 py-2 font-semibold">{h}</th>)}</tr></thead>

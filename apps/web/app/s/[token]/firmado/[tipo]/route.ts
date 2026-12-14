@@ -15,7 +15,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
   if (tipo !== "prestacion" && tipo !== "compromiso" && tipo !== "constancia") return new Response("No encontrado", { status: 404, headers: SIN_CACHE });
 
   const e = await resolverEnlace(token);
-  if (!e || e.estado !== "firmada" || e.estadoEnlace !== "usado" || new Date() >= e.expira) return new Response("Enlace no válido", { status: 404, headers: SIN_CACHE });
+  if (!e || e.estado !== "firmada" || (e.estadoEnlace !== "usado" && e.estadoEnlace !== "valido") || new Date() >= e.expira) return new Response("Enlace no válido", { status: 404, headers: SIN_CACHE });
   if (await excedeLimite(hashToken(token), "firmante_descarga", 40, 60)) return new Response("Demasiadas solicitudes", { status: 429, headers: SIN_CACHE });
 
   const [doc] = await bd().select().from(documentoFirmado).where(and(eq(documentoFirmado.solicitudId, e.solicitudId), eq(documentoFirmado.tipo, tipo)));

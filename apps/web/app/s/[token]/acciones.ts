@@ -18,6 +18,7 @@ import { cifradorApp, contextoCampo, deBytes } from "@/lib/cifrado";
 import { enlaceVigente, excedeLimite } from "@/lib/firmante";
 import { procesarComparacion } from "@/lib/comparacion-facial";
 import { documentosDelTramite } from "@/lib/documentos-datos";
+import { cerrarEnlaceSiCompleto, estadoIdentidad, faltantesIdentidad, TEXTO_INE, TEXTO_ROSTRO } from "@/lib/identidad";
 import { rutaFirmado, sha256 } from "@/lib/firmado-util";
 import { configLegal } from "@/lib/legal";
 import { esperarLectura, iniciarLectura, leerLectura, procesarLectura } from "@/lib/lectura-ine";
@@ -49,6 +50,16 @@ const MIN_BYTES = 10_000;
 const MAX_BYTES = 10 * 1024 * 1024;
 
 const claveLimite = (token: string) => hashToken(token);
+
+/**
+ * La INE se sube y verifica en su paso normal ("abierta") o al REPETIRla (cuando el equipo rechazó las fotos), incluso
+ * si el cliente ya avanzó o ya firmó: las revisiones del equipo no frenan el proceso, el paso se vuelve a pedir al final.
+ */
+async function puedeTrabajarIne(e: { estado: string; solicitudId: string }): Promise<boolean> {
+  if (e.estado === "abierta") return true;
+  if (["creada", "enviada", "error_datos", "cancelada"].includes(e.estado)) return false;
+  return (await faltantesIdentidad(e.solicitudId)).ine;
+}
 
 async function datosPeticion() {
   const h = await headers();
@@ -83,7 +94,7 @@ export async function aceptarConsentimiento(token: string, acepta: boolean): Pro
 /** Paso 2a: URL firmada para que el navegador suba la imagen directo a Storage. La ruta la decide el servidor. */
 export async function prepararSubidaIne(token: string, lado: "frente" | "reverso"): Promise<RespuestaFirmante> {
   const e = await enlaceVigente(token);
-  if (!e || e.estado !== "abierta") return { error: ENLACE_INVALIDO };
+  if (!e || !(await puedeTrabajarIne(e))) return { error: ENLACE_INVALIDO };
   if (lado !== "frente" && lado !== "reverso") return { error: "Lado inválido." };
   if (await excedeLimite(claveLimite(token), "firmante_subida", 12, 60)) return { error: DEMASIADOS };
 
@@ -102,7 +113,7 @@ export async function confirmarSubidaIne(
   token: string, lado: "frente" | "reverso", ruta: string, nitidez: number, brillo: number,
 ): Promise<RespuestaFirmante> {
   const e = await enlaceVigente(token);
-  if (!e || e.estado !== "abierta") return { error: ENLACE_INVALIDO };
+  if (!e || !(await puedeTrabajarIne(e))) return { error: ENLACE_INVALIDO };
   if (!RE_RUTA.test(ruta) || !ruta.startsWith(`${e.solicitudId}/ine-${lado}-`)) return { error: "Archivo inválido." };
 
   const info = await almacen.info("ine", ruta);
@@ -131,7 +142,7 @@ const MAX_INTENTOS = 3;
 /** Paso 2c: cotejo de la INE contra los datos del asesor. Aprobado → ine_ok; dudoso o sin proveedor → revisión manual. */
 export async function verificarIne(token: string): Promise<RespuestaFirmante> {
   const e = await enlaceVigente(token);
-  if (!e || e.estado !== "abierta") return { error: ENLACE_INVALIDO };
+  if (!e || !(await puedeTrabajarIne(e))) return { error: ENLACE_INVALIDO };
   if (await excedeLimite(claveLimite(token), "firmante_verificar", 8, 60)) return { error: DEMASIADOS };
 
   const t0 = Date.now();
@@ -175,8 +186,8 @@ export async function verificarIne(token: string): Promise<RespuestaFirmante> {
       proveedor: proveedorUsado,
     });
     if (resultado === "aprobado" || resultado === "revision_manual") {
-      await tx.update(solicitud).set({ estado: resultado === "aprobado" ? "ine_ok" : "revision_manual" })
-        .where(and(eq(solicitud.id, e.solicitudId), eq(solicitud.estado, "abierta")));
+      // "En revisión" ya no frena al cliente: avanza igual y una persona del equipo confirma en paralelo.
+      await tx.update(solicitud).set({ estado: "ine_ok" }).where(and(eq(solicitud.id, e.solicitudId), eq(solicitud.estado, "abierta")));
     }
     await registrarAuditoria(tx, {
       usuarioId: null, accion: "ine_cotejada", solicitudId: e.solicitudId,
@@ -185,6 +196,7 @@ export async function verificarIne(token: string): Promise<RespuestaFirmante> {
     });
   });
 
+  await cerrarEnlaceSiCompleto(e.solicitudId, e.tokenId);
   console.log(JSON.stringify({ evento: "ine_verificar", origen, resultado, proveedor: proveedorUsado, ms_total: Date.now() - t0 }));
   if (resultado === "rechazado") return { ok: true, resultado: "reintento", intentosRestantes: MAX_INTENTOS - intento, motivos: decision.motivos };
   return { ok: true, resultado };
@@ -398,11 +410,16 @@ export async function firmar(token: string, entrada: { nombreEscrito: string; tr
   if (!s) return { error: ENLACE_INVALIDO };
   if (!nombreFirmaValido(nombreEscrito, s.nombre)) return { error: "Escribe tu nombre completo, tal como aparece en tu INE." };
 
-  // La firma exige la verificación facial aprobada por una persona del equipo.
-  const [rostro] = await db.select({ estado: verificacionFacial.estado }).from(verificacionFacial)
-    .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), isNull(verificacionFacial.reemplazadaEn)));
-  if (!rostro) return { error: "Falta tu selfie de verificación de identidad." };
-  if (rostro.estado !== "aprobada") return { error: "Tu verificación de identidad todavía no está aprobada. Tu asesor la está revisando." };
+  // La verificación de identidad NO frena la firma: las revisiones del equipo van en paralelo y, si algo se rechaza,
+  // el paso se le vuelve a pedir al cliente al final. Con FIRMA_ESPERA_VERIFICACION=1 se vuelve a exigir la aprobación antes de firmar.
+  if (process.env.FIRMA_ESPERA_VERIFICACION === "1") {
+    const [rostro] = await db.select({ estado: verificacionFacial.estado }).from(verificacionFacial)
+      .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), isNull(verificacionFacial.reemplazadaEn)));
+    if (!rostro) return { error: "Falta tu selfie de verificación de identidad." };
+    if (rostro.estado !== "aprobada") return { error: "Tu verificación de identidad todavía no está aprobada. Tu asesor la está revisando." };
+  }
+  const identidad = await estadoIdentidad(e.solicitudId);
+  const faltan = await faltantesIdentidad(e.solicitudId);
 
   const [conf] = await db.select().from(confirmacionDatos).where(eq(confirmacionDatos.tokenId, e.tokenId));
   const [acept] = await db.select().from(aceptacionHonorarios).where(eq(aceptacionHonorarios.tokenId, e.tokenId));
@@ -423,6 +440,7 @@ export async function firmar(token: string, entrada: { nombreEscrito: string; tr
     finales = await generarDocumentosFirmados({
       solicitudId: e.solicitudId, firmadoEn, codigo, nombreEscrito, trazo: t.trazo, aceptadoEn: acept.aceptadoEn,
       videoSha256: acept.videoSha256, ip, dispositivo: userAgent,
+      identidad: { ine: TEXTO_INE[identidad.ine], rostro: TEXTO_ROSTRO[identidad.rostro] },
     });
     for (const doc of finales.documentos) {
       const ruta = rutaFirmado(e.solicitudId, doc.tipo);
@@ -441,11 +459,12 @@ export async function firmar(token: string, entrada: { nombreEscrito: string; tr
           solicitudId: e.solicitudId, tipo: doc.tipo, ruta: rutaFirmado(e.solicitudId, doc.tipo), sha256: doc.sha256, bytes: doc.pdf.byteLength,
         });
       }
-      await tx.update(tokenEnlace).set({ usadoEn: firmadoEn }).where(eq(tokenEnlace.id, e.tokenId));
+      // El enlace se cierra al firmar, salvo que falte repetir la INE o la selfie: entonces sigue sirviendo para eso.
+      if (!faltan.ine && !faltan.rostro) await tx.update(tokenEnlace).set({ usadoEn: firmadoEn }).where(eq(tokenEnlace.id, e.tokenId));
       await tx.update(solicitud).set({ estado: "firmada" }).where(eq(solicitud.id, e.solicitudId));
       await registrarAuditoria(tx, {
         usuarioId: null, accion: "documentos_firmados", solicitudId: e.solicitudId,
-        detalle: { tokenId: e.tokenId, codigo, hashes: Object.fromEntries(finales!.documentos.map((doc) => [doc.tipo, doc.sha256])) },
+        detalle: { tokenId: e.tokenId, codigo, identidad, hashes: Object.fromEntries(finales!.documentos.map((doc) => [doc.tipo, doc.sha256])) },
       });
     });
   } catch (err) {
@@ -461,7 +480,7 @@ export async function firmar(token: string, entrada: { nombreEscrito: string; tr
 
 // La selfie se puede hacer en cualquier punto tras aprobar la INE (y antes de firmar). Se pide justo después de la INE;
 // solo la FIRMA espera la aprobación, para no frenar al cliente mientras una persona revisa el video.
-const ESTADOS_SELFIE = ["ine_ok", "rostro_ok", "datos_confirmados", "honorarios_aceptados"] as const;
+const ESTADOS_SELFIE = ["ine_ok", "rostro_ok", "revision_manual", "datos_confirmados", "honorarios_aceptados", "firmada"] as const;
 const VIGENCIA_RETO_MIN = 15;
 const EXT_VIDEO_SELFIE: Record<string, string> = { "video/webm": "webm", "video/mp4": "mp4", "video/quicktime": "mov" };
 
@@ -546,5 +565,6 @@ export async function confirmarSelfie(token: string, x: { retoId: string; mimeVi
     return { error: "No se pudo guardar tu selfie. Inténtalo de nuevo." };
   }
   after(() => procesarComparacion(id).catch((err) => console.error("comparación anticipada falló:", err)));
+  await cerrarEnlaceSiCompleto(e.solicitudId, e.tokenId);
   return { ok: true };
 }

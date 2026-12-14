@@ -140,6 +140,7 @@ export interface DatosConstancia {
   ip: string | null;
   dispositivo: string | null;
   borrador: boolean;
+  identidad: { ine: string; rostro: string };
 }
 
 /** Comprobante del acto de firma: reúne la evidencia y las huellas para poder verificar los documentos. */
@@ -150,6 +151,7 @@ export function ConstanciaPdf({ c }: { c: DatosConstancia }) {
     ["Honorarios aceptados", c.monto], ["Aceptación (casilla y video)", c.aceptadoEn],
     ["SHA-256 del video", c.videoSha256, true],
     ...c.documentos.map((d) => [`SHA-256 ${d.etiqueta}`, d.sha256, true] as [string, string, boolean]),
+    ["Verificación de la INE al firmar", c.identidad.ine], ["Verificación facial al firmar", c.identidad.rostro],
     ["Dirección IP", c.ip ?? "No disponible"], ["Dispositivo", c.dispositivo ?? "No disponible"],
   ];
   return (

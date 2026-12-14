@@ -13,6 +13,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { aBytes, contextoCampo, cifradorApp } from "@/lib/cifrado";
 import { entorno, fechaMx, permitirBorrador, urlBase } from "@/lib/entorno";
 import { configLegal } from "@/lib/legal";
+import { faltantesIdentidad } from "@/lib/identidad";
 import { requerirSesion } from "@/lib/sesion";
 
 export interface EstadoFormulario {
@@ -252,7 +253,12 @@ export async function generarEnlace(solicitudId: string): Promise<EnlaceGenerado
       const [s] = await tx.select({ estado: solicitud.estado, nombre: solicitud.nombre, telefono: solicitud.telefono })
         .from(solicitud).where(eq(solicitud.id, solicitudId)).for("update");
       if (!s) return { error: "Trámite no encontrado." };
-      if (["firmada", "cancelada"].includes(s.estado)) return { error: "Este trámite ya no admite enlaces." };
+      if (s.estado === "cancelada") return { error: "Este trámite está cancelado." };
+    // Un trámite firmado solo admite un enlace nuevo para REPETIR la INE o la selfie que el equipo rechazó.
+    if (s.estado === "firmada") {
+      const falta = await faltantesIdentidad(solicitudId);
+      if (!falta.ine && !falta.rostro) return { error: "Este trámite ya está firmado y no falta repetir ningún paso." };
+    }
   
       // Cancela el enlace previo sin usar (vigente o vencido: sigue ocupando el índice de "un solo activo")
       const previos = await tx.update(tokenEnlace)

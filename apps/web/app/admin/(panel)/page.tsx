@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { aliasedTable, and, desc, eq, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
 import { estadoEnlace, formatoMoneda, normalizarCurp } from "@imsspira/core";
-import { cuentaPago, observacionFirmante, pago, solicitud, tokenEnlace, usuarioPanel } from "@imsspira/db";
+import { cuentaPago, observacionFirmante, pago, solicitud, tokenEnlace, usuarioPanel, verificacionFacial } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { cifradorApp, contextoCampo, deBytes } from "@/lib/cifrado";
 import { fechaMx } from "@/lib/entorno";
+import { faltantesIdentidadLote, ineEnRevision } from "@/lib/identidad";
 import { ETIQUETA_ESTADO, fechaHora } from "@/lib/etiquetas";
 import { requerirSesion } from "@/lib/sesion";
 import { reanudarTramite } from "./acciones";
@@ -78,6 +79,26 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
   const etiquetaCuenta = (c: (typeof cuentas)[number]) => `${c.banco} ···${c.clabe.slice(-4)} · ${c.beneficiario}`;
   const cuentasActivas = cuentas.filter((c) => c.activa).map((c) => ({ id: c.id, etiqueta: etiquetaCuenta(c) }));
   const cuentaPorId = new Map(cuentas.map((c) => [c.id, etiquetaCuenta(c)]));
+  // Revisiones del equipo pendientes (no frenan al cliente) y pasos que se le deben volver a pedir (ya firmado)
+  const ids = visibles.map((f) => f.id);
+  const enRevisionIne = new Set<string>();
+  const enRevisionRostro = new Set<string>();
+  const repetir = new Map<string, string>();
+  if (ids.length) {
+    const [ines, rostros, faltas] = await Promise.all([
+      db.select({ id: solicitud.id }).from(solicitud).where(and(inArray(solicitud.id, ids), ineEnRevision)),
+      db.select({ id: verificacionFacial.solicitudId }).from(verificacionFacial)
+        .where(and(inArray(verificacionFacial.solicitudId, ids), eq(verificacionFacial.estado, "pendiente"), isNull(verificacionFacial.reemplazadaEn))),
+      faltantesIdentidadLote(visibles.filter((f) => f.estado === "firmada").map((f) => f.id)),
+    ]);
+    ines.forEach((r) => enRevisionIne.add(r.id));
+    rostros.forEach((r) => enRevisionRostro.add(r.id));
+    for (const [id, falta] of faltas) { // (Map id → qué falta)
+      const t = [falta.ine && "INE", falta.rostro && "selfie"].filter(Boolean).join(" y ");
+      if (t) repetir.set(id, t);
+    }
+  }
+
   // Último "Algo está mal" de los trámites en pausa
   const observaciones = new Map<string, string>();
   const enPausa = visibles.filter((f) => f.estado === "error_datos").map((f) => f.id);
@@ -145,7 +166,8 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
                   <td className="px-2 py-2">{nss ? <ValorCopiable solicitudId={f.id} campo="nss" valor={nss} /> : "—"}</td>
                   <td className="px-2 py-2">
                     {ETIQUETA_ESTADO[f.estado] ?? f.estado}
-                    {f.estado === "revision_manual" && <><br /><Link href={`/admin/revision/${f.id}`} className="text-xs font-semibold underline">Revisar INE →</Link></>}
+                    {enRevisionIne.has(f.id) && <><br /><Link href={`/admin/revision/${f.id}`} className="text-xs font-semibold underline">Revisar INE →</Link></>}
+                    {enRevisionRostro.has(f.id) && <><br /><Link href={`/admin/revision/${f.id}`} className="text-xs font-semibold underline">Revisar rostro →</Link></>}
                     {f.estado === "error_datos" && (
                       <div className="mt-1 max-w-56 text-xs">
                         <p className="rounded bg-amber-50 p-1.5 text-amber-900">“{observaciones.get(f.id) ?? "Sin mensaje"}”</p>
@@ -170,7 +192,8 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
                       id={f.id}
                       estado={(enlace ? estadoEnlace(enlace) : "sin_enlace") as EstadoEnlaceUI}
                       expira={enlace ? fechaHora(enlace.expira) : null}
-                      puedeGenerar={!["firmada", "cancelada"].includes(f.estado)}
+                      puedeGenerar={f.estado !== "cancelada" && (f.estado !== "firmada" || repetir.has(f.id))}
+                      repetir={repetir.get(f.id) ?? null}
                     />
                   </td>
                 </tr>

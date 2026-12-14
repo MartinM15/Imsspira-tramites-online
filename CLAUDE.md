@@ -31,3 +31,4 @@ Los clientes reciben un enlace único (WhatsApp, envío manual), verifican ident
 - Español en textos de usuario, comentarios y nombres del dominio; inglés en infraestructura.
 - Cada regla de negocio lleva pruebas unitarias en `packages/core/test`.
 - Cambios legales: solo el JSON, nunca texto de cláusulas escrito a mano en componentes.
+- **Conexiones a la BD:** con el pooler de Supabase, lanzar más consultas simultáneas que el pool (`max` en `packages/db/src/cliente.ts`) lo bloquea y la página se cuelga hasta el timeout. Máximo ~8 consultas a la vez por ruta (contando tareas en segundo plano); para listas usa consultas agrupadas, nunca una por fila dentro de `Promise.all`.

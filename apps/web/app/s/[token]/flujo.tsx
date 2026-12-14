@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { MENSAJE_INE } from "@imsspira/core/src/lectura-ine";
 import { aceptarConsentimiento, confirmarSubidaIne, prepararSubidaIne, verificarIne } from "./acciones";
 import { FormularioDatos, type ValoresDatos } from "./datos";
+import { EjemploIne } from "./camara-guia";
 import { TarjetaFoto } from "./foto";
 import { RevisionDocumentos } from "./revision";
 import { AceptacionHonorarios, type DatosAceptacion } from "./honorarios";
@@ -34,7 +35,7 @@ function Progreso({ actual }: { actual: number }) {
 
 export function Flujo(p: {
   token: string; paso: Paso; nombre: string; textoConsentimiento: string; ineSubida: { frente: boolean; reverso: boolean };
-  datos: ValoresDatos | null; hashDocumentos: string | null; comprobanteSubido: boolean; aceptacion: DatosAceptacion | null; motivoRostro: string | null;
+  datos: ValoresDatos | null; hashDocumentos: string | null; comprobanteSubido: boolean; aceptacion: DatosAceptacion | null; motivoRostro: string | null; motivoIne: string | null;
 }) {
   return (
     <>
@@ -42,7 +43,7 @@ export function Flujo(p: {
       <p className="mt-1 text-xs text-gris sm:hidden">Paso {ETAPA_DE[p.paso] + 1} de {ETAPAS.length}: {ETAPAS[ETAPA_DE[p.paso]]}</p>
       <div className="mt-5">
         {p.paso === "consentimiento" && <Consentimiento token={p.token} nombre={p.nombre} texto={p.textoConsentimiento} />}
-        {p.paso === "ine" && <SubidaIne token={p.token} inicial={p.ineSubida} />}
+        {p.paso === "ine" && <SubidaIne token={p.token} inicial={p.ineSubida} motivoRechazo={p.motivoIne} />}
         {p.paso === "datos" && (
           <section>
             <h1 className="text-2xl font-bold">Tus datos</h1>
@@ -107,7 +108,7 @@ function Consentimiento({ token, nombre, texto }: { token: string; nombre: strin
   );
 }
 
-function SubidaIne({ token, inicial }: { token: string; inicial: { frente: boolean; reverso: boolean } }) {
+function SubidaIne({ token, inicial, motivoRechazo }: { token: string; inicial: { frente: boolean; reverso: boolean }; motivoRechazo: string | null }) {
   const router = useRouter();
   const [subida, setSubida] = useState(inicial);
   const [verificando, setVerificando] = useState(false);
@@ -142,12 +143,19 @@ function SubidaIne({ token, inicial }: { token: string; inicial: { frente: boole
   return (
     <section>
       <h1 className="text-2xl font-bold">Tu INE</h1>
-      <p className="mt-2 text-sm">Toma una foto del <strong>frente</strong> y otra del <strong>reverso</strong>. Usa buena luz, sin reflejos, y que se vea completa.</p>
+      {motivoRechazo && (
+        <p role="alert" className="mt-3 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+          Tu asesor pidió repetir las fotos de tu INE: «{motivoRechazo}»
+        </p>
+      )}
+      <p className="mt-2 text-sm">Toma una foto del <strong>frente</strong> y otra del <strong>reverso</strong>. La cámara te mostrará un <strong>recuadro</strong>: acomoda ahí tu credencial.</p>
+      <div className="mt-4"><EjemploIne /></div>
       <div className="mt-4 grid gap-4">
         {(["frente", "reverso"] as const).map((lado) => (
           <TarjetaFoto
             key={`${lado}-${claveReinicio}`} etiqueta={lado === "frente" ? "Frente de la INE" : "Reverso de la INE"} yaSubida={subida[lado]}
             alSubir={() => setSubida((s) => ({ ...s, [lado]: true }))}
+            guia={{ titulo: lado === "frente" ? "FRENTE" : "REVERSO" }}
             preparar={() => prepararSubidaIne(token, lado)}
             confirmar={(ruta, nitidez, brillo) => confirmarSubidaIne(token, lado, ruta, nitidez, brillo)}
           />

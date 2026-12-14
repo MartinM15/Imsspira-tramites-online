@@ -20,6 +20,8 @@ export interface EntradaFirmado {
   videoSha256: string;
   ip: string | null;
   dispositivo: string | null;
+  /** Estado de la verificación de identidad AL MOMENTO de firmar (puede seguir en revisión). */
+  identidad: { ine: string; rostro: string };
 }
 
 /**
@@ -52,7 +54,7 @@ export async function generarDocumentosFirmados(x: EntradaFirmado) {
         versionLegal: d.docs.prestacion.versionLegal, monto: `${(d.honorarios.numero / 100).toLocaleString("es-MX", { style: "currency", currency: "MXN" })}`,
         aceptadoEn: fechaHoraLarga(x.aceptadoEn), videoSha256: x.videoSha256,
         documentos: [{ etiqueta: "del contrato", sha256: hPrestacion }, { etiqueta: "del compromiso", sha256: hCompromiso }],
-        ip: x.ip, dispositivo: x.dispositivo?.slice(0, 120) ?? null, borrador: d.docs.prestacion.borrador,
+        ip: x.ip, dispositivo: x.dispositivo?.slice(0, 120) ?? null, borrador: d.docs.prestacion.borrador, identidad: x.identidad,
       }}
     />,
   );

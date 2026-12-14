@@ -183,6 +183,7 @@ export const cotejoIne = pgTable("cotejo_ine", {
   similitudNombre: numeric("similitud_nombre", { mode: "number" }),
   curpCoincide: boolean("curp_coincide"),
   proveedor: text("proveedor").notNull(),
+  motivo: text("motivo"), // por qué se pidió repetir la INE (rechazo manual)
   creadoEn: fecha("creado_en").notNull().defaultNow(),
 });
 
