@@ -7,6 +7,7 @@ import { documentosDelTramite } from "@/lib/documentos-datos";
 import { faltantesIdentidad } from "@/lib/identidad";
 import { resolverEnlace } from "@/lib/firmante";
 import { configLegal } from "@/lib/legal";
+import { ExitoFirma } from "./exito";
 import { Flujo, type Paso } from "./flujo";
 import type { ValoresDatos } from "./datos";
 
@@ -103,8 +104,8 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
     return (
       <main className="mx-auto max-w-md p-6">
         {cabecera}
-        <h1 className="mt-6 text-2xl font-bold">✔ Documentos firmados</h1>
-        <p className="mt-2 text-sm">Gracias, {e.nombre.trim().split(/\s+/)[0]}. Tu firma quedó registrada. Descarga y guarda tus documentos:</p>
+        <ExitoFirma nombre={e.nombre} codigo={f ? formatearCodigo(f.codigo) : null} />
+        <p className="mt-5 text-sm font-semibold">Descarga y guarda tus documentos:</p>
         {pendientes.length > 0 && (
           <p role="status" className="mt-3 rounded border border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
             Tu asesor te enviará un enlace nuevo para repetir {pendientes.join(" y ")}.
@@ -120,8 +121,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
         </div>
         {f && (
           <p className="mt-5 rounded-lg bg-gris/10 p-3 text-sm">
-            Código de verificación: <strong className="font-mono">{formatearCodigo(f.codigo)}</strong><br />
-            <span className="text-gris">Sirve para comprobar la autenticidad de tus documentos en {process.env.APP_URL ?? ""}/verificar</span>
+            <span className="text-gris">Con tu código de verificación puedes comprobar la autenticidad de tus documentos en {process.env.APP_URL ?? ""}/verificar</span>
           </p>
         )}
         <p className="mt-4 text-xs text-gris">Estas descargas estarán disponibles unos días. Tu asesor también conserva una copia.</p>

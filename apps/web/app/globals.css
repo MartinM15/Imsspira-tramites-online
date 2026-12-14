@@ -11,3 +11,17 @@
 body {
   @apply bg-white text-azul antialiased;
 }
+
+/* Pantalla de éxito al firmar */
+@keyframes exito-aparece { 0% { opacity: 0; transform: scale(0.92) translateY(8px); } 60% { transform: scale(1.02); } 100% { opacity: 1; transform: none; } }
+@keyframes trazo-check { from { stroke-dasharray: 60; stroke-dashoffset: 60; } to { stroke-dasharray: 60; stroke-dashoffset: 0; } }
+@keyframes confeti-cae { 0% { transform: translateY(-10px) rotate(0deg); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(260px) rotate(540deg); opacity: 0; } }
+@theme {
+  --animate-exito: exito-aparece 0.6s ease-out both;
+  --animate-trazo: trazo-check 0.7s 0.3s ease-out both;
+  --animate-confeti: confeti-cae 2.6s ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-exito, .animate-trazo, .animate-confeti { animation: none !important; }
+  .animate-confeti { display: none; }
+}

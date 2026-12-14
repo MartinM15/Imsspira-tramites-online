@@ -262,7 +262,7 @@ async function reabrirPaso(solicitudId: string, a: "ine_ok" | "datos_confirmados
 export async function confirmarDocumentos(token: string, hashVisto: string): Promise<RespuestaFirmante> {
   const e = await enlaceVigente(token);
   if (!e || !(REVISABLE as readonly string[]).includes(e.estado)) return { error: ENLACE_INVALIDO };
-  if (await excedeLimite(claveLimite(token), "firmante_confirmar", 10, 60)) return { error: DEMASIADOS };
+  if (await excedeLimite(claveLimite(token), "firmante_confirmar", 20, 60)) return { error: DEMASIADOS };
 
   const d = await documentosDelTramite(e.solicitudId);
   if (!d) return { error: "Faltan tus datos adicionales." };
@@ -351,7 +351,7 @@ export async function prepararSubidaVideo(token: string, mime: string): Promise<
   const e = await enlaceVigente(token);
   if (!e || e.estado !== "datos_confirmados") return { error: ENLACE_INVALIDO };
   if (!(MIMES_VIDEO as readonly string[]).includes(mime)) return { error: "Tu navegador grabó el video en un formato no admitido." };
-  if (await excedeLimite(claveLimite(token), "firmante_video", 8, 60)) return { error: DEMASIADOS };
+  if (await excedeLimite(claveLimite(token), "firmante_video", 15, 60)) return { error: DEMASIADOS };
   const ruta = `${e.solicitudId}/aceptacion-${randomUUID()}.${EXT_VIDEO[mime]}`;
   try {
     const { url } = await almacen.urlSubida("videos", ruta);
@@ -371,7 +371,7 @@ export async function aceptarHonorarios(
 ): Promise<RespuestaFirmante> {
   const e = await enlaceVigente(token);
   if (!e || e.estado !== "datos_confirmados") return { error: ENLACE_INVALIDO };
-  if (await excedeLimite(claveLimite(token), "firmante_aceptar", 8, 60)) return { error: DEMASIADOS };
+  if (await excedeLimite(claveLimite(token), "firmante_aceptar", 15, 60)) return { error: DEMASIADOS };
   if (x.casilla !== true) return { error: "Marca la casilla para aceptar." };
   if (!RE_RUTA_VIDEO.test(x.ruta) || !x.ruta.startsWith(`${e.solicitudId}/aceptacion-`)) return { error: "Archivo inválido." };
   if (!(MIMES_VIDEO as readonly string[]).includes(x.mime)) return { error: "Formato de video no admitido." };
@@ -414,7 +414,6 @@ export async function aceptarHonorarios(
 export async function firmar(token: string, entrada: { nombreEscrito: string; trazo: unknown }): Promise<RespuestaFirmante> {
   const e = await enlaceVigente(token);
   if (!e || e.estado !== "honorarios_aceptados") return { error: ENLACE_INVALIDO };
-  if (await excedeLimite(claveLimite(token), "firmante_firmar", 6, 60)) return { error: DEMASIADOS };
 
   const nombreEscrito = String(entrada?.nombreEscrito ?? "").trim().replace(/\s+/g, " ");
   const t = validarTrazo(entrada?.trazo);
@@ -452,6 +451,10 @@ export async function firmar(token: string, entrada: { nombreEscrito: string; tr
     await reabrirPaso(e.solicitudId, "datos_confirmados", "honorarios_cambiaron");
     return { error: "El monto o el texto de los honorarios cambió desde que los aceptaste. Vuelve a aceptarlos.", reiniciar: true };
   }
+
+  // El límite de intentos solo cuenta los que llegan hasta aquí (generar y guardar los PDF, lo costoso): los intentos que
+  // fallan por una validación (nombre, trazo, texto cambiado...) no deben dejar al cliente sin poder volver a intentarlo.
+  if (await excedeLimite(claveLimite(token), "firmante_firmar", 10, 60)) return { error: DEMASIADOS };
 
   const { ip, userAgent } = await datosPeticion();
   const firmadoEn = new Date();
