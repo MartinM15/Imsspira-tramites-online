@@ -2,13 +2,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { after } from "next/server";
-import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   ACCIONES_RETO, CAMPOS_DATOS_ADICIONALES, decidirCotejoIne, generarCodigoVerificacion, generarReto, hashToken, nombreFirmaValido,
   retoValido, validarDatosAdicionales, validarTrazo, type MotivoIne,
 } from "@imsspira/core";
 import {
-  aceptacionHonorarios, comprobanteDomicilio, confirmacionDatos, cotejoIne, consentimiento, datosAdicionales, documentoFirmado, firma,
+  aceptacionHonorarios, comprobanteDomicilio, confirmacionDatos, cotejoIne, consentimiento, datosAdicionales, documentoFirmado, firma, historialCambios,
   observacionFirmante, retoFacial, solicitud, tokenEnlace, verificacionFacial, verificacionIne,
 } from "@imsspira/db";
 import { almacen } from "@/lib/almacen";
@@ -39,6 +39,8 @@ export interface RespuestaFirmante {
   errores?: Record<string, string>;
   /** Código de verificación (tras firmar). */
   codigo?: string;
+  /** El trámite regresó a un paso anterior (el texto legal cambió): la pantalla debe recargarse. */
+  reiniciar?: boolean;
   /** Reto de la selfie con prueba de vida. */
   reto?: { id: string; acciones: string[]; codigo: string };
 }
@@ -242,6 +244,17 @@ export async function guardarDatosAdicionales(token: string, entrada: Record<str
 
 const REVISABLE = ["ine_ok", "rostro_ok"] as const;
 
+/** Regresa un trámite que estaba listo para firmar a un paso anterior, dejando constancia. Solo desde "honorarios_aceptados". */
+async function reabrirPaso(solicitudId: string, a: "ine_ok" | "datos_confirmados", motivo: string): Promise<void> {
+  await bd().transaction(async (tx) => {
+    const [s] = await tx.select({ estado: solicitud.estado }).from(solicitud).where(eq(solicitud.id, solicitudId)).for("update");
+    if (s?.estado !== "honorarios_aceptados") return;
+    await tx.update(solicitud).set({ estado: a }).where(eq(solicitud.id, solicitudId));
+    await tx.insert(historialCambios).values({ solicitudId, campo: "estado", valorAnterior: "honorarios_aceptados", valorNuevo: a, usuarioId: null });
+    await registrarAuditoria(tx, { usuarioId: null, accion: "confirmacion_obsoleta", solicitudId, detalle: { regresaA: a, motivo } });
+  });
+}
+
 /**
  * Paso 5: el firmante confirma los documentos que vio. Se guarda la huella del contenido exacto. Si los datos
  * cambiaron desde que los abrió (`hashVisto` ya no coincide), se le pide revisarlos de nuevo.
@@ -423,11 +436,22 @@ export async function firmar(token: string, entrada: { nombreEscrito: string; tr
   const identidad = await estadoIdentidad(e.solicitudId);
   const faltan = await faltantesIdentidad(e.solicitudId);
 
-  const [conf] = await db.select().from(confirmacionDatos).where(eq(confirmacionDatos.tokenId, e.tokenId));
-  const [acept] = await db.select().from(aceptacionHonorarios).where(eq(aceptacionHonorarios.tokenId, e.tokenId));
+  // La confirmación y la aceptación son evidencia del TRÁMITE: pueden haberse hecho en un enlace anterior (los enlaces se
+  // regeneran al vencer). Se usa la más reciente, y se exige que coincida con el texto y los datos de AHORA.
+  const [conf] = await db.select().from(confirmacionDatos).where(eq(confirmacionDatos.solicitudId, e.solicitudId)).orderBy(desc(confirmacionDatos.confirmadoEn)).limit(1);
+  const [acept] = await db.select().from(aceptacionHonorarios).where(eq(aceptacionHonorarios.solicitudId, e.solicitudId)).orderBy(desc(aceptacionHonorarios.aceptadoEn)).limit(1);
   if (!conf || !acept) return { error: "Faltan pasos por completar." };
   const vista = await documentosDelTramite(e.solicitudId);
-  if (!vista || vista.hash !== conf.documentosHash) return { error: "Tus documentos cambiaron desde que los confirmaste. Tu asesor te ayudará a revisarlos de nuevo." };
+  if (!vista) return { error: "Faltan tus datos adicionales." };
+  // Si el texto legal o los datos cambiaron después, se regresa al cliente justo al paso que debe repetir (en vez de dejarlo atorado).
+  if (vista.hash !== conf.documentosHash) {
+    await reabrirPaso(e.solicitudId, "ine_ok", "documentos_cambiaron");
+    return { error: "El texto de tus documentos cambió desde que los confirmaste. Vuelve a revisarlos y confírmalos de nuevo.", reiniciar: true };
+  }
+  if (vista.hashAceptacion !== acept.textoHash) {
+    await reabrirPaso(e.solicitudId, "datos_confirmados", "honorarios_cambiaron");
+    return { error: "El monto o el texto de los honorarios cambió desde que los aceptaste. Vuelve a aceptarlos.", reiniciar: true };
+  }
 
   const { ip, userAgent } = await datosPeticion();
   const firmadoEn = new Date();

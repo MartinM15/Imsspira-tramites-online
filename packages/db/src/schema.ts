@@ -211,7 +211,7 @@ export const datosAdicionales = pgTable("datos_adicionales", {
 export const confirmacionDatos = pgTable("confirmacion_datos", {
   id: uuid("id").primaryKey().defaultRandom(),
   solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
-  tokenId: uuid("token_id").notNull().unique().references(() => tokenEnlace.id),
+  tokenId: uuid("token_id").notNull().references(() => tokenEnlace.id),
   documentosHash: text("documentos_hash").notNull(),
   configLegalVersion: text("config_legal_version").notNull(),
   confirmadoEn: fecha("confirmado_en").notNull().defaultNow(),
@@ -252,7 +252,7 @@ export const comprobanteDomicilio = pgTable(
 export const aceptacionHonorarios = pgTable("aceptacion_honorarios", {
   id: uuid("id").primaryKey().defaultRandom(),
   solicitudId: uuid("solicitud_id").notNull().references(() => solicitud.id),
-  tokenId: uuid("token_id").notNull().unique().references(() => tokenEnlace.id),
+  tokenId: uuid("token_id").notNull().references(() => tokenEnlace.id),
   montoCentavos: bigint("monto_centavos", { mode: "number" }).notNull(),
   textoHash: text("texto_hash").notNull(),
   fraseVideo: text("frase_video").notNull(),

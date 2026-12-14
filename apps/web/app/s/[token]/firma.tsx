@@ -88,7 +88,7 @@ export function FirmaFinal({ token }: { token: string }) {
       setError(r.error);
       setEnviando(false);
       // Si el trámite ya quedó firmado (doble toque), la pantalla se actualiza sola.
-      if (/ya no es válido/.test(r.error)) router.refresh();
+      if (r.reiniciar || /ya no es válido/.test(r.error)) router.refresh();
       return;
     }
     router.refresh();

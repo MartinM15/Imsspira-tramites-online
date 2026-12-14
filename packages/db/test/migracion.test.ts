@@ -13,6 +13,8 @@ const sql8 = leer("0008_comprobante_domicilio.sql");
 const sql9 = leer("0009_firma.sql");
 const sql10 = leer("0010_lectura_ine.sql");
 const sql11 = leer("0011_verificacion_facial.sql");
+const sql12 = leer("0012_motivo_cotejo.sql");
+const sql13 = leer("0013_evidencia_por_tramite.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -47,6 +49,8 @@ beforeAll(async () => {
   await db.exec(sql9);
   await db.exec(sql10);
   await db.exec(sql11);
+  await db.exec(sql12);
+  await db.exec(sql13);
   await db.exec(`insert into usuario_panel (id, nombre, rol) values ('${ASESOR}','Asesor Uno','asesor'),('${ADMIN}','Admin','admin');`);
   const c = await db.query<{ id: string }>(
     `insert into cuenta_pago (banco, clabe, beneficiario) values ('BBVA','012345678901234567','IMSSPIRA') returning id`,
@@ -346,13 +350,13 @@ describe("0007: confirmación y observaciones", () => {
     );
     return r.rows[0]!.id;
   }
-  it("la confirmación guarda una huella válida, una sola vez por enlace, y no se edita", async () => {
+  it("la confirmación guarda una huella válida, puede repetirse, y no se edita", async () => {
     const sol = await nuevaSolicitud();
     const tok = await enlace(sol);
     const ins = (h: string) => db.query(`insert into confirmacion_datos (solicitud_id, token_id, documentos_hash, config_legal_version) values ($1,$2,$3,'v1')`, [sol, tok, h]);
     await expect(ins("no-es-un-hash")).rejects.toThrow();
     await ins("a".repeat(64));
-    await expect(ins("b".repeat(64))).rejects.toThrow();
+    await ins("b".repeat(64)); // se puede volver a confirmar (si el texto cambió); se usa la más reciente
     await expect(db.query(`update confirmacion_datos set documentos_hash = $1 where token_id = $2`, ["c".repeat(64), tok])).rejects.toThrow(/solo inserción/);
   });
   it("la observación exige un mensaje de 5 a 1000 caracteres y no se edita", async () => {
@@ -416,11 +420,11 @@ describe("0009: aceptación, firma y documentos firmados", () => {
     );
     return r.rows[0]!.id;
   }
-  const acepta = (sol: string, tok: string, extra: { mime?: string; ms?: number; monto?: number } = {}) =>
+  const acepta = (sol: string, tok: string, extra: { mime?: string; ms?: number; monto?: number; n?: string } = {}) =>
     db.query(
       `insert into aceptacion_honorarios (solicitud_id, token_id, monto_centavos, texto_hash, frase_video, ruta_video, video_bytes, video_mime, video_sha256, video_duracion_ms, config_legal_version)
        values ($1,$2,$3,$4,'Yo acepto',$5,100000,$6,$7,$8,'v1')`,
-      [sol, tok, extra.monto ?? 900000, hex("a"), `${sol}/v-${tok}.webm`, extra.mime ?? "video/webm", hex("b"), extra.ms ?? 8000],
+      [sol, tok, extra.monto ?? 900000, hex("a"), `${sol}/v-${tok}${extra.n ?? ""}.webm`, extra.mime ?? "video/webm", hex("b"), extra.ms ?? 8000],
     );
   const firmar = (sol: string, tok: string, codigo = "ABCDEFGHJK", nombre = "Ana Pérez López") =>
     db.query(`insert into firma (solicitud_id, token_id, nombre_escrito, trazo, codigo_verificacion, documentos_hash, config_legal_version) values ($1,$2,$3,'[[[0.1,0.2],[0.3,0.4]]]',$4,$5,'v1')`, [sol, tok, nombre, codigo, hex("c")]);
@@ -432,7 +436,7 @@ describe("0009: aceptación, firma y documentos firmados", () => {
     await expect(acepta(sol, tok, { mime: "video/avi" })).rejects.toThrow();
     await expect(acepta(sol, tok, { ms: 200 })).rejects.toThrow();
     await acepta(sol, tok);
-    await expect(acepta(sol, tok)).rejects.toThrow(); // una por enlace
+    await acepta(sol, tok, { monto: 800000, n: "-2" }); // se puede volver a aceptar (si el texto cambió); se usa la más reciente
     await expect(db.query(`update aceptacion_honorarios set monto_centavos = 1 where token_id = $1`, [tok])).rejects.toThrow(/solo inserción/);
   });
   it("la firma: una por trámite, código con alfabeto válido y único, y no se edita", async () => {
