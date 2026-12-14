@@ -24,13 +24,14 @@ function descifrar(valor: Buffer, id: string, campo: "curp" | "nss") {
 
 export default async function Lista({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sesion = await requerirSesion();
-  const { q = "", estado = "", asesor = "", pagado = "" } = await searchParams;
+  const { q = "", estado = "", asesor = "", pagado = "", pruebas = "" } = await searchParams;
   const db = bd();
 
   const creador = aliasedTable(usuarioPanel, "creador");
   const modificador = aliasedTable(usuarioPanel, "modificador");
 
   const condiciones: SQL[] = [];
+  if (pruebas !== "1") condiciones.push(eq(solicitud.esPrueba, false)); // los trámites de prueba se ocultan salvo que se pidan
   const busqueda = q.trim();
   if (busqueda) {
     const posibleCurp = normalizarCurp(busqueda);
@@ -140,6 +141,7 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
             <option value="">Todos</option><option value="si">Sí</option><option value="no">No</option>
           </select>
         </label>
+        <label className="flex items-center gap-1.5 py-1.5 text-gris"><input type="checkbox" name="pruebas" value="1" defaultChecked={pruebas === "1"} /> Mostrar pruebas</label>
         <button className="rounded bg-azul px-4 py-1.5 font-semibold text-white">Filtrar</button>
         <Link href="/admin" className="py-1.5 text-gris underline">Limpiar</Link>
       </form>

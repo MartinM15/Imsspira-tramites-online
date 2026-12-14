@@ -13,8 +13,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const sesion = await requerirSesion();
   const borrador = esBorrador(configLegal);
   const [[ine = { n: 0 }], [rostros = { n: 0 }]] = await Promise.all([
-    bd().select({ n: count() }).from(solicitud).where(and(ineEnRevision, ne(solicitud.estado, "cancelada"))),
-    bd().select({ n: count() }).from(verificacionFacial).where(and(eq(verificacionFacial.estado, "pendiente"), isNull(verificacionFacial.reemplazadaEn))),
+    bd().select({ n: count() }).from(solicitud).where(and(ineEnRevision, ne(solicitud.estado, "cancelada"), eq(solicitud.esPrueba, false))),
+    bd().select({ n: count() }).from(verificacionFacial).innerJoin(solicitud, eq(solicitud.id, verificacionFacial.solicitudId))
+      .where(and(eq(verificacionFacial.estado, "pendiente"), isNull(verificacionFacial.reemplazadaEn), eq(solicitud.esPrueba, false))),
   ]);
   const pendientes = ine.n + rostros.n;
   return (

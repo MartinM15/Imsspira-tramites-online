@@ -58,6 +58,7 @@ export const solicitud = pgTable(
     pagadoMarcadoPor: uuid("pagado_marcado_por").references(() => usuarioPanel.id),
     pagadoEn: fecha("pagado_en"),
     notas: text("notas"),
+    esPrueba: boolean("es_prueba").notNull().default(false), // trámite de prueba: se oculta de la operación diaria
   },
   (t) => [index().on(t.curpHmac), index().on(t.estado), index().on(t.creadoPor)],
 );

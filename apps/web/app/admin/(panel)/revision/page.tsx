@@ -13,10 +13,10 @@ export default async function Bandeja() {
   await requerirSesion();
   const [filas, rostros] = await Promise.all([
     bd().select({ id: solicitud.id, folio: solicitud.folio, nombre: solicitud.nombre, desde: solicitud.creadoEn })
-      .from(solicitud).where(and(ineEnRevision, ne(solicitud.estado, "cancelada"))).orderBy(asc(solicitud.creadoEn)),
+      .from(solicitud).where(and(ineEnRevision, ne(solicitud.estado, "cancelada"), eq(solicitud.esPrueba, false))).orderBy(asc(solicitud.creadoEn)),
     bd().select({ id: solicitud.id, folio: solicitud.folio, nombre: solicitud.nombre, desde: verificacionFacial.creadoEn })
       .from(verificacionFacial).innerJoin(solicitud, eq(solicitud.id, verificacionFacial.solicitudId))
-      .where(and(eq(verificacionFacial.estado, "pendiente"), isNull(verificacionFacial.reemplazadaEn))).orderBy(asc(verificacionFacial.creadoEn)),
+      .where(and(eq(verificacionFacial.estado, "pendiente"), isNull(verificacionFacial.reemplazadaEn), eq(solicitud.esPrueba, false))).orderBy(asc(verificacionFacial.creadoEn)),
   ]);
 
   return (
