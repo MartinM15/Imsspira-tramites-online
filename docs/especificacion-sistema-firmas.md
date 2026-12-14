@@ -68,7 +68,7 @@ Los usuarios se desactivan, no se borran. El admin crea las cuentas (sin registr
 7. **Firma única** (nombre escrito + trazo), aplicada a ambos documentos.
 8. Comprobante con código de verificación y PDFs firmados.
 
-Resultados de la verificación: aprobado · reintento (máx. 3) · **revisión manual** (bandeja en el panel). Enlace de un solo uso, vigencia de 72 h, cancelable.
+Resultados de la verificación: aprobado · reintento (máx. 3) · **revisión manual** (bandeja en el panel). **La revisión manual no frena al cliente** (decisión 14-dic-2026): continúa y firma mientras el equipo revisa; si se rechaza la INE o la selfie, ese paso se le vuelve a pedir al final, con motivo. Enlace de un solo uso, vigencia de 72 h, cancelable.
 
 Estados: `creada → enviada → abierta → ine_ok → rostro_ok → datos_confirmados → honorarios_aceptados → firmada`; laterales: `revision_manual`, `error_datos`, `expirada`, `cancelada`.
 

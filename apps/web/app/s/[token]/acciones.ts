@@ -52,13 +52,15 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const claveLimite = (token: string) => hashToken(token);
 
 /**
- * La INE se sube y verifica en su paso normal ("abierta") o al REPETIRla (cuando el equipo rechazó las fotos), incluso
- * si el cliente ya avanzó o ya firmó: las revisiones del equipo no frenan el proceso, el paso se vuelve a pedir al final.
+ * La INE se sube y verifica en su paso normal ("abierta") o al REPETIRla cuando el último resultado fue un rechazo (del
+ * equipo o de un reintento), incluso si el cliente ya avanzó o ya firmó: las revisiones del equipo no frenan el proceso,
+ * el paso se vuelve a pedir al final. Si el último resultado es aprobado o "en revisión", ya no se admiten más subidas.
  */
 async function puedeTrabajarIne(e: { estado: string; solicitudId: string }): Promise<boolean> {
   if (e.estado === "abierta") return true;
   if (["creada", "enviada", "error_datos", "cancelada"].includes(e.estado)) return false;
-  return (await faltantesIdentidad(e.solicitudId)).ine;
+  const { ine } = await estadoIdentidad(e.solicitudId);
+  return ine === "rechazada_manual" || ine === "en_reintento" || ine === "no_realizada";
 }
 
 async function datosPeticion() {
