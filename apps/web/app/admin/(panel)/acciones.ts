@@ -151,7 +151,7 @@ export async function crearSolicitud(_: EstadoFormulario, datos: FormData): Prom
   });
 
   revalidatePath("/admin");
-  return { ok: `Solicitud ${folio} creada${esPrueba ? " (de prueba: en la lista aparece al activar «Mostrar pruebas»)" : ""}.`, valores: { folio } };
+  return { ok: `Solicitud ${folio} creada${esPrueba ? " (de prueba: en la lista aparece al activar «Mostrar pruebas»)" : ""}.`, valores: { folio, esPrueba: esPrueba ? "1" : "" } };
 }
 
 /** Marca o desmarca un trámite como de prueba (se oculta de la lista y no bloquea CURP repetidos). Queda en la auditoría. */

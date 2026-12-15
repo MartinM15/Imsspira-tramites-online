@@ -49,7 +49,7 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
   const [filas, usuarios, cuentas] = await Promise.all([
     db.select({
       id: solicitud.id, folio: solicitud.folio, nombre: solicitud.nombre, curp: solicitud.curpCifrado, nss: solicitud.nssCifrado,
-      estado: solicitud.estado, creadoEn: solicitud.creadoEn, modificadoEn: solicitud.modificadoEn, pagado: solicitud.pagado,
+      estado: solicitud.estado, esPrueba: solicitud.esPrueba, creadoEn: solicitud.creadoEn, modificadoEn: solicitud.modificadoEn, pagado: solicitud.pagado,
       honorarios: solicitud.honorariosCentavos,
       creadoPor: creador.nombre, modificadoPor: modificador.nombre,
       pagoFecha: pago.fechaPago, pagoMonto: pago.montoCentavos, pagoRegistradoPor: pago.registradoPor, pagoCuenta: pago.cuentaPagoId,
@@ -155,7 +155,7 @@ export default async function Lista({ searchParams }: { searchParams: Promise<Re
               const enlace = ultimoEnlace.get(f.id);
               return (
                 <tr key={f.id} className="border-b border-gris/30 align-top">
-                  <td className="px-2 py-2 font-mono"><Link href={`/admin/tramite/${f.id}`} className="underline">{f.folio}</Link></td>
+                  <td className="px-2 py-2 font-mono"><Link href={`/admin/tramite/${f.id}`} className="underline">{f.folio}</Link>{f.esPrueba && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-900">PRUEBA</span>}</td>
                   <td className="px-2 py-2">{f.nombre}</td>
                   <td className="px-2 py-2">{curp ? <ValorCopiable solicitudId={f.id} campo="curp" valor={curp} /> : "—"}</td>
                   <td className="px-2 py-2">{nss ? <ValorCopiable solicitudId={f.id} campo="nss" valor={nss} /> : "—"}</td>

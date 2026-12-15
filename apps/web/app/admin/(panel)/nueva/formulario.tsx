@@ -19,7 +19,7 @@ export function FormularioSolicitud({ afores, tabla }: Props) {
     <form action={accion} className="mt-4 grid max-w-2xl gap-4" autoComplete="off">
       {e.ok && (
         <p role="status" className="rounded border border-green-700 bg-green-50 px-4 py-2 text-green-900">
-          {e.ok} <Link href="/admin" className="font-semibold underline">Ver trámites</Link>
+          {e.ok} <Link href={v.esPrueba ? "/admin?pruebas=1" : "/admin"} className="font-semibold underline">{v.esPrueba ? "Ver en la lista (pruebas)" : "Ver trámites"}</Link>
         </p>
       )}
       <label className="text-sm font-semibold">Nombre completo
