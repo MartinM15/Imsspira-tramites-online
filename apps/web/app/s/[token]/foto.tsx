@@ -83,22 +83,18 @@ export function TarjetaFoto(p: {
     <input ref={entrada} type="file" accept="image/*" capture="environment" onChange={alElegir} className="sr-only" aria-label={p.etiqueta} />
   );
   const ocupado = estado === "procesando" || estado === "subiendo";
-  if (estado === "camara" && p.guia) {
-    return (
-      <div className="rounded-lg border border-gris/40 p-4">
-        <h2 className="mb-3 font-semibold">{p.etiqueta}</h2>
-        <CamaraGuia
-          titulo={p.guia.titulo}
-          alCapturar={(f) => { void procesar(f); }}
-          alCancelar={() => setEstado(p.yaSubida ? "lista" : "reposo")}
-          alFallar={() => { setEstado(p.yaSubida ? "lista" : "reposo"); entrada.current?.click(); }}
-        />
-        {entradaNativa()}
-      </div>
-    );
-  }
-  const entradaOculta = entradaNativa();
+  const camaraAbierta = estado === "camara" && p.guia;
   return (
+    <>
+    {entradaNativa()}
+    {camaraAbierta && (
+      <CamaraGuia
+        titulo={p.guia!.titulo}
+        alCapturar={(f) => { void procesar(f); }}
+        alCancelar={() => setEstado(p.yaSubida ? "lista" : "reposo")}
+        alFallar={() => { setEstado(p.yaSubida ? "lista" : "reposo"); entrada.current?.click(); }}
+      />
+    )}
     <div className="rounded-lg border border-gris/40 p-4">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">{p.etiqueta}</h2>
@@ -123,12 +119,12 @@ export function TarjetaFoto(p: {
       {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       {ocupado && <p role="status" className="mt-3 text-sm text-gris">{estado === "procesando" ? "Revisando la foto…" : "Subiendo…"}</p>}
 
-      {entradaOculta}
       {estado !== "decidir" && (
         <button type="button" onClick={tomar} disabled={ocupado} className={`${estado === "lista" ? botonLinea : botonVerde} mt-3`}>
           {estado === "lista" ? "Volver a tomar" : "Tomar foto"}
         </button>
       )}
     </div>
+    </>
   );
 }

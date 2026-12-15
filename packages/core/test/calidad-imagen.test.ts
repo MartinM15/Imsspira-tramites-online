@@ -48,3 +48,39 @@ describe("evaluarCalidadImagen", () => {
     expect(evaluarCalidadImagen({ ...buena, ancho: 1000, alto: 1600 }).ok).toBe(true);
   });
 });
+
+import { calcularMarcoCredencial, PROPORCION_CREDENCIAL } from "../src";
+
+describe("calcularMarcoCredencial", () => {
+  const pantallas: [string, number, number][] = [
+    ["iPhone vertical", 430, 932], ["iPhone horizontal", 932, 430], ["iPhone SE vertical", 320, 568], ["iPhone SE horizontal", 568, 320],
+    ["Android vertical", 360, 800], ["tablet vertical", 820, 1180], ["tablet horizontal", 1180, 820],
+  ];
+  it.each(pantallas)("%s: el marco cabe, está centrado y es horizontal", (_n, w, h) => {
+    const m = calcularMarcoCredencial(w, h);
+    expect(m.ancho / m.alto).toBeCloseTo(PROPORCION_CREDENCIAL, 5); // forma de credencial
+    expect(m.ancho).toBeGreaterThan(m.alto); // horizontal
+    expect(m.izquierda).toBeGreaterThanOrEqual(0);
+    expect(m.izquierda + m.ancho).toBeLessThanOrEqual(w);
+    expect(m.izquierda * 2 + m.ancho).toBeCloseTo(w, 5); // centrado
+    expect(m.arriba).toBeGreaterThanOrEqual(m.reservadoArriba - 0.5); // no tapa el título
+    expect(m.arriba + m.alto).toBeLessThanOrEqual(h - m.reservadoAbajo + 0.5); // no tapa los botones
+  });
+  it("en vertical usa casi todo el ancho de la pantalla", () => {
+    expect(calcularMarcoCredencial(430, 932).ancho).toBeCloseTo(430 * 0.92, 1);
+  });
+  it("en horizontal el marco es más alto en pantalla (credencial más grande para leerla mejor)", () => {
+    expect(calcularMarcoCredencial(932, 430).alto).toBeGreaterThan(calcularMarcoCredencial(430, 932).alto * 0.8);
+  });
+  it("en pantallas bajas (celular pequeño girado) usa botones compactos y el marco sigue siendo útil", () => {
+    const m = calcularMarcoCredencial(568, 320);
+    expect(m.compacto).toBe(true);
+    expect(m.alto).toBeGreaterThan(120); // suficiente para leer la credencial
+    expect(calcularMarcoCredencial(430, 932).compacto).toBe(false);
+  });
+  it("no se rompe con pantallas diminutas", () => {
+    const m = calcularMarcoCredencial(200, 200);
+    expect(m.ancho).toBeGreaterThan(0);
+    expect(Number.isFinite(m.arriba)).toBe(true);
+  });
+});

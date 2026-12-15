@@ -62,3 +62,22 @@ export function medirImagen(rgba: Uint8ClampedArray | Uint8Array, ancho: number,
   const media = s / c;
   return { nitidez: s2 / c - media * media, brillo };
 }
+
+/** Proporción de una credencial (ID-1: 85.6 × 54 mm). */
+export const PROPORCION_CREDENCIAL = 85.6 / 54;
+
+/**
+ * Marco horizontal de credencial dentro de una pantalla completa de `ancho × alto` píxeles CSS. Reserva espacio arriba para
+ * el título y abajo para los botones (menos si la pantalla es baja, p. ej. un celular pequeño girado: entonces los botones
+ * van compactos en una sola fila). Llena lo posible del área libre, centrado, siempre con la forma de una credencial.
+ * Sirve con el celular vertical u horizontal (en horizontal la credencial se ve más grande).
+ */
+export function calcularMarcoCredencial(ancho: number, alto: number) {
+  const compacto = alto < 520;
+  const reservadoArriba = compacto ? 44 : 64;
+  const reservadoAbajo = compacto ? 84 : 150;
+  const libre = Math.max(80, alto - reservadoArriba - reservadoAbajo);
+  const w = Math.min(ancho * 0.92, libre * 0.94 * PROPORCION_CREDENCIAL);
+  const h = w / PROPORCION_CREDENCIAL;
+  return { ancho: w, alto: h, izquierda: (ancho - w) / 2, arriba: reservadoArriba + (libre - h) / 2, compacto, reservadoArriba, reservadoAbajo };
+}
