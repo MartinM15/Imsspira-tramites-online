@@ -62,6 +62,7 @@ export async function crearSolicitud(_: EstadoFormulario, datos: FormData): Prom
   const valores = {
     nombre: texto(datos, "nombre"), telefono: texto(datos, "telefono"), curp: texto(datos, "curp"), nss: texto(datos, "nss"),
     afore: texto(datos, "afore"), saldo: texto(datos, "saldo"),
+    esPrueba: datos.get("esPrueba") ? "1" : "",
     cambiarHonorarios: datos.get("cambiarHonorarios") ? "1" : "", honorarios: texto(datos, "honorarios"), motivo: texto(datos, "motivo"),
   };
   const contrasenaAfore = String(datos.get("contrasenaAfore") ?? ""); // sin trim: es una contraseña
@@ -108,8 +109,10 @@ export async function crearSolicitud(_: EstadoFormulario, datos: FormData): Prom
   const cifrador = cifradorApp();
   const curpHmac = cifrador.huellaCurp(curp);
 
-  const [duplicada] = await db.select({ folio: solicitud.folio }).from(solicitud)
-    .where(and(eq(solicitud.curpHmac, curpHmac), notInArray(solicitud.estado, ["cancelada", "expirada"]))).limit(1);
+  // Los trámites de prueba no cuentan para el duplicado (ni los bloquea uno existente de prueba): así se puede probar con los mismos datos.
+  const esPrueba = valores.esPrueba === "1";
+  const [duplicada] = esPrueba ? [] : await db.select({ folio: solicitud.folio }).from(solicitud)
+    .where(and(eq(solicitud.curpHmac, curpHmac), eq(solicitud.esPrueba, false), notInArray(solicitud.estado, ["cancelada", "expirada"]))).limit(1);
   if (duplicada) return { errores: { curp: `Ya existe un trámite activo con este CURP (${duplicada.folio}).` }, valores };
 
   const id = randomUUID();
@@ -126,6 +129,7 @@ export async function crearSolicitud(_: EstadoFormulario, datos: FormData): Prom
       saldoCentavos: saldo!,
       honorariosCentavos: honorarios,
       honorariosMotivoCambio: motivo,
+      esPrueba,
       configLegalVersion: configLegal.version,
       creadoPor: sesion.id,
       modificadoPor: sesion.id,
@@ -142,12 +146,24 @@ export async function crearSolicitud(_: EstadoFormulario, datos: FormData): Prom
     await registrarAuditoria(tx, {
       usuarioId: sesion.id, accion: "solicitud_creada", solicitudId: id,
       // Sin CURP, NSS ni contraseña: solo hechos no sensibles.
-      detalle: { folio, honorariosCambiados: motivo !== null, conContrasenaAfore: Boolean(contrasenaAfore) },
+      detalle: { folio, esPrueba, honorariosCambiados: motivo !== null, conContrasenaAfore: Boolean(contrasenaAfore) },
     });
   });
 
   revalidatePath("/admin");
-  return { ok: `Solicitud ${folio} creada.`, valores: { folio } };
+  return { ok: `Solicitud ${folio} creada${esPrueba ? " (de prueba: en la lista aparece al activar «Mostrar pruebas»)" : ""}.`, valores: { folio } };
+}
+
+/** Marca o desmarca un trámite como de prueba (se oculta de la lista y no bloquea CURP repetidos). Queda en la auditoría. */
+export async function marcarPrueba(solicitudId: string, valor: boolean): Promise<void> {
+  const sesion = await requerirSesion();
+  z.string().uuid().parse(solicitudId);
+  await bd().transaction(async (tx) => {
+    await tx.update(solicitud).set({ esPrueba: valor }).where(eq(solicitud.id, solicitudId));
+    await registrarAuditoria(tx, { usuarioId: sesion.id, accion: valor ? "marcado_prueba" : "desmarcado_prueba", solicitudId });
+  });
+  revalidatePath("/admin");
+  revalidatePath(`/admin/tramite/${solicitudId}`);
 }
 
 /* ───────────── Acciones sobre la lista ───────────── */

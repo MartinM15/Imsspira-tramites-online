@@ -68,3 +68,7 @@ Para retomar el trabajo en otra herramienta (por ejemplo Claude Code en VS Code)
 - Compromiso: 4 obligaciones nuevas y aviso de voluntariedad. Frase del video = la de los Términos (§4).
 - Datos en EE. UU. (Supabase us-west-2 / Vercel): añadido al consentimiento y a la cláusula de datos. Abogado debe confirmarlo y fijar plazos de conservación.
 - Pendiente (decisiones del abogado): penalización fija $1,500 vs «gastos de gestión erogados» (Términos 7.2); texto del Aviso de Privacidad (url null); pantalla de aceptación de Términos y Condiciones en el flujo; correo de contacto (¿«rramites»?); la cláusula 3 de su contrato cita la ley de «sujetos obligados» (para entes públicos), se mantuvo la de Particulares; direcciones de referencias (quitadas a petición del negocio).
+
+## 15-dic-2026 · Trámites de prueba
+- Casilla «Es un trámite de prueba» al crear, y botón «Marcar / Quitar marca de prueba» en el detalle del trámite (queda en auditoría).
+- Un trámite de prueba no cuenta para el aviso de CURP duplicado (ni lo dispara ni lo recibe). Los trámites reales siguen bloqueando CURP repetido. El NSS sigue sin compararse.

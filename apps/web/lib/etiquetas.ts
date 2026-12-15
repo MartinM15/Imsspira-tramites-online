@@ -21,6 +21,7 @@ export const ETIQUETA_ACCION: Record<string, string> = {
   comprobante_visto: "Se vio el comprobante de domicilio", datos_adicionales_capturados: "El cliente capturó sus datos adicionales",
   datos_adicionales_corregidos: "El cliente corrigió sus datos adicionales", documentos_confirmados: "El cliente confirmó sus documentos",
   problema_reportado: "El cliente reportó un problema", tramite_reanudado: "Trámite reanudado", honorarios_aceptados: "El cliente aceptó los honorarios (casilla y video)",
+  marcado_prueba: "Marcado como trámite de prueba", desmarcado_prueba: "Se quitó la marca de prueba", pruebas_archivadas: "Trámites de prueba archivados",
   video_visto: "Se vio el video de aceptación", documentos_firmados: "Documentos firmados", documento_firmado_descargado: "Se descargó un documento firmado",
   pago_confirmado: "Pago confirmado", pago_anulado: "Pago anulado", dato_copiado: "Se copió un dato (CURP o NSS)",
   pagado_marcado: "Marcado como pagado", pagado_desmarcado: "Desmarcado como pagado",

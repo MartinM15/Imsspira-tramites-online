@@ -9,6 +9,7 @@ import { registrarAuditoria } from "@/lib/auditoria";
 import { bd } from "@/lib/bd";
 import { ETIQUETA_ACCION, ETIQUETA_ESTADO, fechaHora, fechaHoraLarga } from "@/lib/etiquetas";
 import { requerirSesion } from "@/lib/sesion";
+import { marcarPrueba } from "../../acciones";
 
 export const metadata = { title: "Detalle del trámite" };
 export const dynamic = "force-dynamic";
@@ -42,7 +43,7 @@ export default async function Detalle({ params }: { params: Promise<{ id: string
   return (
     <>
       <Link href="/admin" className="text-sm underline">← Volver a trámites</Link>
-      <h1 className="mt-2 text-2xl font-bold">{s.folio} · {s.nombre}</h1>
+      <h1 className="mt-2 text-2xl font-bold">{s.folio} · {s.nombre}{s.esPrueba && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 align-middle text-sm font-semibold text-amber-900">PRUEBA</span>}</h1>
       <p className="text-sm text-gris">Estado: <strong>{ETIQUETA_ESTADO[s.estado] ?? s.estado}</strong></p>
 
       <section className="mt-4 rounded-lg border border-gris/40 p-4">
@@ -54,6 +55,10 @@ export default async function Detalle({ params }: { params: Promise<{ id: string
           <dt className="text-gris">Honorarios</dt><dd>{formatoMoneda(s.honorariosCentavos)}</dd>
           <dt className="text-gris">Pagado</dt><dd>{s.pagado ? "Sí" : "No"}</dd>
         </dl>
+        <form action={marcarPrueba.bind(null, s.id, !s.esPrueba)} className="mt-3">
+          <button className="rounded border border-gris px-3 py-1 text-sm">{s.esPrueba ? "Quitar la marca de prueba" : "Marcar como trámite de prueba"}</button>
+          <span className="ml-2 text-xs text-gris">Los de prueba se ocultan de la lista y no bloquean un CURP repetido.</span>
+        </form>
         <p className="mt-3 text-sm"><Link href={`/admin/revision/${s.id}`} className="font-semibold underline">Ver INE y comprobante de domicilio →</Link></p>
       </section>
 

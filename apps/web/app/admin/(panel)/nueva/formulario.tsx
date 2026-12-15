@@ -73,6 +73,11 @@ export function FormularioSolicitud({ afores, tabla }: Props) {
         <span className="block text-xs font-normal text-gris">Se guarda cifrada. Nunca aparece en documentos ni listados.</span>
       </label>
 
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="esPrueba" className="mt-1" />
+        <span><strong>Es un trámite de prueba.</strong> No bloquea un CURP repetido y se oculta de la lista (se ve con «Mostrar pruebas»).</span>
+      </label>
+
       <button disabled={enviando} className="w-fit rounded bg-verde px-6 py-2 text-lg font-semibold text-white disabled:opacity-60">
         {enviando ? "Guardando…" : "Crear solicitud"}
       </button>
