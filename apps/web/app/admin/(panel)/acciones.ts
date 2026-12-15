@@ -296,7 +296,7 @@ export async function generarEnlace(solicitudId: string): Promise<EnlaceGenerado
   
       const url = `${base}/s/${token}`;
       const nombre = s.nombre.trim().split(/\s+/)[0] ?? "";
-      const mensaje = `Hola ${nombre}, de Imsspira te compartimos tu enlace seguro para firmar tus documentos (vigente 72 horas): ${url}`;
+      const mensaje = `Hola ${nombre}, ¡felicidades por ser parte de IMSSPIRA y gracias por confiar en nosotros! 🎉\n\nTe compartimos tu enlace seguro para firmar tus documentos (vigente 72 horas):\n${url}`;
       return { url, whatsapp: enlaceWhatsApp(s.telefono, mensaje), tokenId: t!.id, expiraEn: expira.toISOString() };
     });
   } catch (e) {
