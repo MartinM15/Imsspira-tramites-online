@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { urlBase } from "@/lib/entorno";
 import { supabaseServidor } from "@/lib/supabase/servidor";
 
 export interface Estado {
@@ -21,6 +22,27 @@ export async function iniciarSesion(_: Estado, datos: FormData): Promise<Estado>
   const { error } = await supabase.auth.signInWithPassword({ email: correo, password: contrasena });
   if (error) return { error: CREDENCIALES };
   redirect("/admin");
+}
+
+/**
+ * Inicio de sesión con Google (OAuth con PKCE a través de Supabase). NO abre el registro: solo entra quien ya tiene un
+ * usuario creado por el administrador con ese mismo correo (con "Allow new users to sign up" desactivado en Supabase).
+ * Después de volver de Google la sesión sigue siendo de nivel 1: el panel exige además el código del autenticador (MFA).
+ */
+export async function iniciarConGoogle(): Promise<void> {
+  let base: string;
+  try {
+    base = urlBase();
+  } catch {
+    redirect("/admin/login?error=google"); // falta APP_URL: no se puede armar la dirección de retorno
+  }
+  const supabase = await supabaseServidor();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: `${base}/auth/callback`, queryParams: { prompt: "select_account" } }, // siempre deja elegir la cuenta
+  });
+  if (error || !data.url) redirect("/admin/login?error=google");
+  redirect(data.url);
 }
 
 export async function cerrarSesion() {

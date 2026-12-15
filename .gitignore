@@ -8,3 +8,6 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+
+# Documentos originales del abogado (no se suben al repositorio)
+docs/legal-fuentes/

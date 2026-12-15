@@ -75,7 +75,7 @@ describe("construirAceptacion (leyenda §7)", () => {
     expect(t).toContain("cuenta que IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. proporcione a su nombre");
     expect(t).not.toMatch(/CLABE|\d{18}/);
     expect(a.casilla).toMatch(/He leído y acepto/);
-    expect(a.fraseVideo).toBe("Yo, JESUS MARTIN MURILLO JASSO, acepto pagar $9,000.00 a IMSSPIRA.");
+    expect(a.fraseVideo).toBe("Yo, JESUS MARTIN MURILLO JASSO, soy conocedor de los servicios que contraté y me comprometo al pago de honorarios acordados en el tiempo y forma acordados.");
   });
   it("el párrafo de intereses solo aparece si aplica", () => {
     const c = cfg();

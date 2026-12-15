@@ -1,11 +1,14 @@
 {
-  "version": "2026-12-15-borrador",
+  "version": "2026-12-15b-borrador",
   "vigente_desde": "2026-12-09",
   "revisado_por_abogado": false,
   "empresa": {
     "razon_social": "IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V.",
     "ciudad": "Guadalajara",
-    "estado": "Jalisco"
+    "estado": "Jalisco",
+    "rfc": "IAG260123HG0",
+    "domicilio": "Calle Nicolás Romero No. 1555, Interior 5-A, Colonia Niños Héroes, C.P. 44260, Guadalajara, Jalisco",
+    "correo_contacto": "imsspira.rramites@gmail.com"
   },
   "pago_honorarios": {
     "momento": "mismo_dia_de_recepcion",
@@ -28,7 +31,7 @@
   "aviso_privacidad": {
     "version": "borrador-2026-11",
     "url": null,
-    "texto_consentimiento": "Autorizo a IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. a tratar mis datos personales y datos sensibles, incluidos mis datos biométricos (imagen de mi rostro y video), para verificar mi identidad y formalizar y firmar mis documentos, conforme a su aviso de privacidad."
+    "texto_consentimiento": "Autorizo a IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. a tratar mis datos personales y datos sensibles, incluidos mis datos biométricos (imagen de mi rostro y video), para verificar mi identidad y formalizar y firmar mis documentos, conforme a su aviso de privacidad. Entiendo que mis datos pueden almacenarse y procesarse en servidores ubicados en los Estados Unidos de América, operados por proveedores de infraestructura que actúan por cuenta de IMSSPIRA."
   },
   "proteccion_datos": {
     "ley": "Ley Federal de Protección de Datos Personales en Posesión de los Particulares"
@@ -76,15 +79,24 @@
   "documentos": {
     "prestacion": {
       "titulo": "CONTRATO DE PRESTACIÓN DE SERVICIOS PROFESIONALES DE ASESORÍA Y GESTIÓN DE TRÁMITES",
-      "preambulo": "En {{CIUDAD}}, {{ESTADO}}, a {{FECHA}}, celebran el presente contrato, por una parte {{RAZON_SOCIAL}}, en lo sucesivo \"IMSSPIRA\", y por la otra {{NOMBRE}}, con CURP {{CURP}}, NSS {{NSS}}, teléfono {{TELEFONO}} y domicilio para notificaciones el que consta en el comprobante de domicilio que se anexa a este contrato, en lo sucesivo \"EL CLIENTE\", al tenor de las siguientes cláusulas:",
+      "preambulo": "En {{CIUDAD}}, {{ESTADO}}, a {{FECHA}}, celebran el presente contrato, por una parte {{RAZON_SOCIAL}}, con RFC {{RFC}} y domicilio en {{DOMICILIO_EMPRESA}}, en lo sucesivo \"IMSSPIRA\", y por la otra {{NOMBRE}}, con CURP {{CURP}}, NSS {{NSS}}, teléfono {{TELEFONO}} y domicilio para notificaciones el que consta en el comprobante de domicilio que se anexa a este contrato, en lo sucesivo \"EL CLIENTE\", al tenor de las siguientes cláusulas:",
       "clausulas": [
         {
           "titulo": "Objeto.",
-          "texto": "IMSSPIRA se obliga a brindar a EL CLIENTE asesoría y gestión para su trámite de retiro por desempleo ante el IMSS y la AFORE {{AFORE}}. EL CLIENTE reconoce que el trámite ante el IMSS y la AFORE es gratuito y que los honorarios pactados corresponden exclusivamente a los servicios de asesoría y gestoría de IMSSPIRA."
+          "texto": "IMSSPIRA se obliga a brindar a EL CLIENTE asesoría y gestión para su trámite de retiro por desempleo a tope ante el IMSS y la AFORE {{AFORE}}. EL CLIENTE reconoce que el retiro por desempleo es un derecho de todos los trabajadores y que el trámite ante el IMSS y la AFORE es gratuito, y que los honorarios pactados corresponden exclusivamente a los servicios de asesoría y gestoría de IMSSPIRA."
+        },
+        {
+          "titulo": "Exclusividad y no obstaculización.",
+          "solo_si": "penalizacion",
+          "texto": "EL CLIENTE se compromete a no realizar actos, altas, comunicaciones ni contrataciones adicionales con el mismo objetivo de este contrato (entre ellos, darse de alta nuevamente en el IMSS, iniciar el trámite con otro despacho o modificar los datos proporcionados). De hacerlo, será acreedor a {{PENALIZACION}} por obstaculizar el trámite."
+        },
+        {
+          "titulo": "Autorización de gestiones.",
+          "texto": "EL CLIENTE autoriza que, a su nombre y representación, se realicen las gestiones necesarias para concluir con éxito su trámite de retiro por desempleo a tope. Los asesores responsables del trámite son solo representantes de IMSSPIRA."
         },
         {
           "titulo": "Honorarios y forma de pago.",
-          "texto": "EL CLIENTE pagará a IMSSPIRA la cantidad de {{HONORARIOS}} ({{HONORARIOS_LETRA}}) por concepto de honorarios. El pago se realizará en una sola exhibición, {{MOMENTO_PAGO}}. {{TEXTO_CUENTA}}"
+          "texto": "EL CLIENTE pagará a IMSSPIRA la cantidad de {{HONORARIOS}} ({{HONORARIOS_LETRA}}) por concepto de honorarios, una vez que el trámite se haya efectuado exitosamente y haya recibido el dinero. El pago se realizará en una sola exhibición, {{MOMENTO_PAGO}}. {{TEXTO_CUENTA}} IMSSPIRA expedirá el recibo correspondiente."
         },
         {
           "titulo": "Interés moratorio.",
@@ -93,11 +105,15 @@
         },
         {
           "titulo": "Protección de datos personales.",
-          "texto": "EL CLIENTE autoriza a IMSSPIRA a tratar sus datos personales, incluidos los sensibles y los biométricos (imagen de su rostro y video), para verificar su identidad y formalizar este contrato, conforme a la {{LEY_DATOS}} y al aviso de privacidad que se le dio a conocer."
+          "texto": "EL CLIENTE autoriza a IMSSPIRA a tratar sus datos personales, incluidos los sensibles y los biométricos (imagen de su rostro y video), para verificar su identidad y formalizar este contrato, conforme a la {{LEY_DATOS}} y al aviso de privacidad que se le dio a conocer. EL CLIENTE entiende que sus datos pueden almacenarse y procesarse en servidores ubicados en los Estados Unidos de América, operados por proveedores de infraestructura que actúan por cuenta de IMSSPIRA."
         },
         {
           "titulo": "Obligaciones de EL CLIENTE.",
           "texto": "EL CLIENTE declara que los datos proporcionados son verdaderos. Contraseña de AFORE: {{ESTADO_CONTRASENA}}. Designa como beneficiario a {{BENEFICIARIO}}. Como referencias, designa a {{REFERENCIA_1}}; y a {{REFERENCIA_2}}."
+        },
+        {
+          "titulo": "Lineamientos del trámite.",
+          "texto": "EL CLIENTE conoce y se compromete a respetar lo siguiente: a) al realizar el retiro por desempleo se le descontarán semanas cotizadas ante el IMSS; b) deberá realizar gestiones personales guiadas por IMSSPIRA, que pueden incluir videograbaciones, comandos de audio y demás requerimientos del IMSS; c) las cuentas bancarias en las que se depositará su dinero no deben tener límite de depósito, para que no se rechace el pago; d) deberá seguir las indicaciones de su asesor para obtener un trámite exitoso; e) deberá notificar a IMSSPIRA cualquier cambio de domicilio o de teléfono, y lo mismo harán las partes entre sí."
         },
         {
           "titulo": "Garantía de cobro.",
@@ -105,13 +121,17 @@
           "texto": "{{GARANTIA}}"
         },
         {
+          "titulo": "Cobro.",
+          "texto": "En caso de incumplimiento en el pago de los honorarios, IMSSPIRA procederá a su cobro por la vía ejecutiva mercantil, incluida, en su caso, la ejecución y el embargo de bienes."
+        },
+        {
           "titulo": "Cancelación.",
           "solo_si": "penalizacion",
-          "texto": "Si EL CLIENTE cancela el servicio una vez iniciado, pagará a IMSSPIRA {{PENALIZACION}} por concepto de penalización."
+          "texto": "Las gestiones de IMSSPIRA inician desde la fecha de firma de este contrato, por lo que, una vez firmado e iniciado el trámite, no es posible cancelarlo hasta que finalice. Si EL CLIENTE lo cancela, pagará a IMSSPIRA {{PENALIZACION}} por concepto de penalización."
         },
         {
           "titulo": "Jurisdicción.",
-          "texto": "Para la interpretación y el cumplimiento de este contrato, las partes se someten a los tribunales competentes de {{CIUDAD}}, {{ESTADO}}, renunciando a cualquier otro fuero que pudiera corresponderles."
+          "texto": "Para la interpretación y el cumplimiento de este contrato, las partes se someten a los tribunales competentes del Primer Partido Judicial del Estado de {{ESTADO}}, con sede en {{CIUDAD}}, renunciando a cualquier otro fuero que pudiera corresponderles. Esto es sin perjuicio del derecho de EL CLIENTE de acudir ante la PROFECO."
         }
       ],
       "cierre": "Leído que fue este contrato y enteradas las partes de su contenido y alcance, lo firman de conformidad.",
@@ -124,6 +144,22 @@
       "titulo": "COMPROMISO Y HONORARIOS",
       "preambulo": "Yo, {{NOMBRE}}, con CURP {{CURP}} y NSS {{NSS}}, afiliado a la AFORE {{AFORE}}, con un saldo de {{SALDO}} ({{SALDO_LETRA}}), me comprometo con {{RAZON_SOCIAL}} a lo siguiente:",
       "clausulas": [
+        {
+          "titulo": "Exclusividad.",
+          "texto": "No me daré de alta en el seguro social ni iniciaré este trámite con ningún otro despacho."
+        },
+        {
+          "titulo": "Datos del trámite.",
+          "texto": "No modificaré datos en mi aplicación para no alterar mi trámite."
+        },
+        {
+          "titulo": "Movimientos personales.",
+          "texto": "Realizaré personalmente los movimientos necesarios en mi AFORE y mi banco para recibir mi dinero."
+        },
+        {
+          "titulo": "Sin cancelación.",
+          "texto": "Una vez iniciado mi trámite no es posible cancelarlo."
+        },
         {
           "titulo": "Honorarios.",
           "texto": "Pagaré honorarios por {{HONORARIOS}} ({{HONORARIOS_LETRA}}), calculados según el saldo de mi cuenta, en una sola exhibición, {{MOMENTO_PAGO}}."
@@ -147,7 +183,7 @@
           "texto": "{{GARANTIA}}"
         }
       ],
-      "cierre": "Reconozco que he leído este compromiso y que el monto de los honorarios fue calculado con el saldo indicado."
+      "cierre": "Reconozco que he leído este compromiso y que el monto de los honorarios fue calculado con el saldo indicado. El presente compromiso se firma de manera voluntaria. En caso de incumplimiento de cualquiera de las cláusulas aquí establecidas, la empresa podrá aplicar las medidas administrativas y/o penalizaciones correspondientes."
     }
   },
   "aceptacion_honorarios": {
@@ -171,6 +207,6 @@
       }
     ],
     "casilla": "He leído y acepto pagar la cantidad indicada en los términos anteriores.",
-    "frase_video": "Yo, {{NOMBRE}}, acepto pagar {{HONORARIOS}} a IMSSPIRA."
+    "frase_video": "Yo, {{NOMBRE}}, soy conocedor de los servicios que contraté y me comprometo al pago de honorarios acordados en el tiempo y forma acordados."
   }
 }

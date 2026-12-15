@@ -102,7 +102,29 @@ describe("construirDocumentos", () => {
     const sinPagare = construirDocumentos(c, datos).prestacion;
     expect(sinPagare.clausulas.length).toBe(d.prestacion.clausulas.length - 1);
     expect(sinPagare.clausulas.some((x) => x.titulo.startsWith("Garantía"))).toBe(false);
-    expect(sinPagare.clausulas.map((x) => x.ordinal)).toEqual(["PRIMERA", "SEGUNDA", "TERCERA", "CUARTA", "QUINTA", "SEXTA", "SÉPTIMA"]);
+    expect(sinPagare.clausulas.map((x) => x.ordinal)).toEqual(
+      sinPagare.clausulas.map((_, i) => ["PRIMERA", "SEGUNDA", "TERCERA", "CUARTA", "QUINTA", "SEXTA", "SÉPTIMA", "OCTAVA", "NOVENA", "DÉCIMA", "DÉCIMA PRIMERA", "DÉCIMA SEGUNDA"][i]),
+    );
+  });
+  it("incluye lo que pidió el abogado: RFC y domicilio de la empresa, mandato, lineamientos, cobro ejecutivo y datos en EE. UU.", () => {
+    const t = todoTexto(d.prestacion);
+    expect(t).toMatch(/RFC IAG260123HG0/);
+    expect(t).toMatch(/Nicolás Romero No\. 1555/);
+    expect(t).toMatch(/a su nombre y representación/);
+    expect(t).toMatch(/semanas cotizadas/);
+    expect(t).toMatch(/límite de depósito/);
+    expect(t).toMatch(/solo representantes de IMSSPIRA/);
+    expect(t).toMatch(/ejecutiva mercantil/);
+    expect(t).toMatch(/Estados Unidos de América/);
+    expect(t).toMatch(/Primer Partido Judicial/);
+    expect(t).not.toMatch(/\{\{/);
+  });
+  it("el compromiso recoge las obligaciones y el aviso de voluntariedad del formato del abogado", () => {
+    const t = [d.compromiso.cierre, ...d.compromiso.clausulas.map((c) => `${c.titulo} ${c.texto}`)].join("\n");
+    expect(t).toMatch(/ningún otro despacho/);
+    expect(t).toMatch(/no es posible cancelarlo/);
+    expect(t).toMatch(/AFORE y mi banco/);
+    expect(t).toMatch(/de manera voluntaria/);
   });
   it("sin interés ni penalización desaparecen sus cláusulas", () => {
     const c = cfg();

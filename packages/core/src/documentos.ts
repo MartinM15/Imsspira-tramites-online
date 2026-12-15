@@ -78,6 +78,8 @@ export function valoresPlantilla(cfg: ConfigLegal, d: DatosDocumento): Record<Pl
   const a = d.adicionales;
   return {
     RAZON_SOCIAL: cfg.empresa.razon_social,
+    RFC: cfg.empresa.rfc,
+    DOMICILIO_EMPRESA: cfg.empresa.domicilio,
     CIUDAD: cfg.empresa.ciudad,
     ESTADO: cfg.empresa.estado,
     FECHA: d.fechaFirma ? fechaLargaMx(d.fechaFirma) : "[fecha de firma]",

@@ -56,3 +56,15 @@ Para retomar el trabajo en otra herramienta (por ejemplo Claude Code en VS Code)
 - Valores legales cargados el 9-dic-2026 por decisión del negocio (interés 10% diario, penalización $1,500 fija, pagaré con firma digital); falta el **tope anual del interés** y la revisión del abogado (`revisado_por_abogado: false`). Hasta entonces el sistema bloquea enlaces en producción. Falta además construir el documento del pagaré.
 - Fuentes de marca: Myriad Pro / Revans (licencia) o Source Sans 3.
 - Subir el repo a GitHub (privado) y conectar con Vercel.
+
+## 15-dic-2026 · Inicio de sesión con Google en el panel
+- Botón «Continuar con Google» en `/admin/login` (`iniciarConGoogle` en `app/admin/acciones.ts`) y retorno en `app/auth/callback/route.ts` (PKCE, destino fijo `/admin`).
+- Sin registro abierto: solo entra quien el admin ya creó con ese mismo correo (`crear-usuario.mjs ... --google` genera una contraseña aleatoria). Se mantiene el MFA (TOTP) y la validación de `usuario_panel`.
+- Configuración externa pendiente: Google Cloud (cliente OAuth web, redirect `https://<proyecto>.supabase.co/auth/v1/callback`), Supabase → Auth → Providers → Google, y URL Configuration con `https://<dominio>/auth/callback`. "Allow new users to sign up" debe seguir desactivado.
+
+## 15-dic-2026 · Alineación con los documentos del abogado
+- Fuentes (en `docs/legal-fuentes/`, ignorada por git): contrato de prestación, formato «Compromiso y Honorarios» y Términos y Condiciones. Cambios solo en `config/legal.json` (versión `2026-12-15b-borrador`) + `empresa.rfc/domicilio/correo_contacto` en el esquema (marcadores `{{RFC}}`, `{{DOMICILIO_EMPRESA}}`).
+- Contrato: RFC y domicilio de IMSSPIRA, «retiro por desempleo a tope», pago al recibir el dinero + recibo, exclusividad/no obstaculización, autorización de gestiones, lineamientos (semanas cotizadas, videograbaciones, cuentas sin límite de depósito, indicaciones del asesor, aviso de cambio de domicilio/teléfono), cobro por vía ejecutiva, jurisdicción «Primer Partido Judicial».
+- Compromiso: 4 obligaciones nuevas y aviso de voluntariedad. Frase del video = la de los Términos (§4).
+- Datos en EE. UU. (Supabase us-west-2 / Vercel): añadido al consentimiento y a la cláusula de datos. Abogado debe confirmarlo y fijar plazos de conservación.
+- Pendiente (decisiones del abogado): penalización fija $1,500 vs «gastos de gestión erogados» (Términos 7.2); texto del Aviso de Privacidad (url null); pantalla de aceptación de Términos y Condiciones en el flujo; correo de contacto (¿«rramites»?); la cláusula 3 de su contrato cita la ley de «sujetos obligados» (para entes públicos), se mantuvo la de Particulares; direcciones de referencias (quitadas a petición del negocio).

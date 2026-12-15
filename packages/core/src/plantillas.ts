@@ -2,7 +2,7 @@
 // aquí solo se sustituyen. Un marcador desconocido es un error (evita publicar "{{NOMBRE_}}" por una errata).
 
 export const PLACEHOLDERS = [
-  "RAZON_SOCIAL", "CIUDAD", "ESTADO", "FECHA",
+  "RAZON_SOCIAL", "RFC", "DOMICILIO_EMPRESA", "CIUDAD", "ESTADO", "FECHA",
   "NOMBRE", "CURP", "NSS", "TELEFONO", "AFORE", "SALDO", "SALDO_LETRA",
   "HONORARIOS", "HONORARIOS_LETRA", "MOMENTO_PAGO", "TEXTO_CUENTA", "INTERES", "PENALIZACION", "GARANTIA",
   "LEY_DATOS", "ESTADO_CONTRASENA", "BENEFICIARIO", "REFERENCIA_1", "REFERENCIA_2",

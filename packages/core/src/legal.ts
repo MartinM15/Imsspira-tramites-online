@@ -32,6 +32,9 @@ export const esquemaLegal = z.object({
     razon_social: z.string().min(1),
     ciudad: z.string().min(1),
     estado: z.string().min(1),
+    rfc: z.string().min(12),
+    domicilio: z.string().min(10),
+    correo_contacto: z.string().min(5),
   }),
   pago_honorarios: z.object({
     momento: z.enum(["mismo_dia_de_recepcion", "plazo_fijo"]),
