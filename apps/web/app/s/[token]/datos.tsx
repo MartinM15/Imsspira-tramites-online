@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ENTIDADES_MX } from "@imsspira/core/src/catalogos";
 import { confirmarSubidaComprobante, guardarDatosAdicionales, prepararSubidaComprobante } from "./acciones";
 import { TarjetaFoto } from "./foto";
 
@@ -54,26 +53,8 @@ export function FormularioDatos({ token, inicial, comprobanteSubido, alCancelar 
   return (
     <form onSubmit={enviar} noValidate className="grid gap-5">
       <fieldset className={bloque}>
-        <legend className="px-1 font-bold">Domicilio para notificaciones</legend>
-        {campo("calle", "Calle", { auto: "address-line1" })}
-        <div className="grid grid-cols-2 gap-4">
-          {campo("numExterior", "Núm. exterior", { max: 20 })}
-          {campo("numInterior", "Núm. interior", { max: 20, opcional: true })}
-        </div>
-        {campo("colonia", "Colonia")}
-        <div className="grid grid-cols-2 gap-4">
-          {campo("codigoPostal", "Código postal", { modo: "numeric", auto: "postal-code", max: 5 })}
-          {campo("municipio", "Municipio o alcaldía", { auto: "address-level2" })}
-        </div>
-        <label className="block text-sm font-semibold">
-          Estado
-          <select name="entidad" value={v.entidad ?? ""} onChange={(e) => setV((x) => ({ ...x, entidad: e.target.value }))}
-            aria-invalid={Boolean(errores.entidad)} className={`mt-1 w-full rounded-lg border bg-white px-3 py-3 text-base font-normal ${errores.entidad ? "border-red-700" : "border-gris"}`}>
-            <option value="">Elige…</option>
-            {ENTIDADES_MX.map((x) => <option key={x}>{x}</option>)}
-          </select>
-          {errores.entidad && <span role="alert" className="block text-xs font-normal text-red-700">{errores.entidad}</span>}
-        </label>
+        <legend className="px-1 font-bold">Comprobante de domicilio</legend>
+        <p className="text-sm">Tu domicilio es el que aparece en tu comprobante: <strong>no tienes que escribirlo</strong>, solo tomarle una foto.</p>
         <TarjetaFoto
           etiqueta="Foto de tu comprobante de domicilio" yaSubida={comprobante} alSubir={() => setComprobante(true)}
           preparar={() => prepararSubidaComprobante(token)}

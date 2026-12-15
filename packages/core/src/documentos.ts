@@ -19,6 +19,8 @@ export interface DatosDocumento {
   honorariosCentavos: number;
   contrasenaAforeRegistrada: boolean;
   adicionales: DatosAdicionales;
+  /** Huella SHA-256 de la foto del comprobante de domicilio (va como anexo del contrato). null si no hay. */
+  comprobanteSha256: string | null;
   /** Fecha de la firma. null en la vista previa (aún no se firma). */
   fechaFirma: Date | null;
 }
@@ -31,6 +33,8 @@ export interface DocumentoModelo {
   resumen: { etiqueta: string; valor: string }[];
   clausulas: { ordinal: string; titulo: string; texto: string }[];
   cierre: string;
+  /** Anexo con el comprobante de domicilio. La huella entra en lo que el cliente confirma y firma. */
+  anexo: { titulo: string; leyenda: string; sha256: string } | null;
   /** Marca de agua: la configuración legal es borrador o el texto trae valores por definir. */
   borrador: boolean;
   versionLegal: string;
@@ -70,11 +74,6 @@ export function describirMomentoPago(cfg: ConfigLegal): string {
     : `dentro de ${dias(n)}`;
 }
 
-export function describirDomicilio(a: DatosAdicionales): string {
-  const interior = a.numInterior ? `, interior ${a.numInterior}` : "";
-  return `${a.calle} ${a.numExterior}${interior}, colonia ${a.colonia}, C.P. ${a.codigoPostal}, ${a.municipio}, ${a.entidad}`;
-}
-
 export function valoresPlantilla(cfg: ConfigLegal, d: DatosDocumento): Record<Placeholder, string> {
   const a = d.adicionales;
   return {
@@ -86,7 +85,6 @@ export function valoresPlantilla(cfg: ConfigLegal, d: DatosDocumento): Record<Pl
     CURP: d.curp,
     NSS: d.nss,
     TELEFONO: d.telefono,
-    DOMICILIO: describirDomicilio(a),
     AFORE: d.afore,
     SALDO: formatoMoneda(d.saldoCentavos),
     SALDO_LETRA: centavosALetra(d.saldoCentavos),
@@ -123,6 +121,9 @@ export function construirDocumentos(cfg: ConfigLegal, d: DatosDocumento): Record
       .map((c, i) => ({ ordinal: ordinal(i), titulo: render(c.titulo), texto: render(c.texto) }));
     const m: DocumentoModelo = {
       tipo, titulo: render(p.titulo), preambulo: render(p.preambulo), resumen, clausulas, cierre: render(p.cierre),
+      anexo: p.anexo_domicilio && d.comprobanteSha256
+        ? { titulo: render(p.anexo_domicilio.titulo), leyenda: render(p.anexo_domicilio.leyenda), sha256: d.comprobanteSha256 }
+        : null,
       borrador: false, versionLegal: cfg.version,
     };
     const todo = [m.preambulo, m.cierre, ...clausulas.map((c) => c.texto)].join(" ");

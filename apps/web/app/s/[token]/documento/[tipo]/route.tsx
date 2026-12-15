@@ -1,6 +1,6 @@
 import { renderToBuffer } from "@react-pdf/renderer";
 import { hashToken } from "@imsspira/core";
-import { documentosDelTramite } from "@/lib/documentos-datos";
+import { bytesComprobante, documentosDelTramite } from "@/lib/documentos-datos";
 import { enlaceVigente, excedeLimite } from "@/lib/firmante";
 import { DocumentoPdf } from "@/lib/pdf/documento";
 
@@ -22,7 +22,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
   const d = await documentosDelTramite(e.solicitudId);
   if (!d) return new Response("Aún no hay datos para generar el documento", { status: 409, headers: SIN_CACHE });
 
-  const pdf = await renderToBuffer(<DocumentoPdf modelo={d.docs[tipo]} folio={d.folio} firmanteNombre={d.nombre} />);
+  const anexo = tipo === "prestacion" && d.docs.prestacion.anexo ? await bytesComprobante(e.solicitudId) : null;
+  const pdf = await renderToBuffer(<DocumentoPdf modelo={d.docs[tipo]} folio={d.folio} firmanteNombre={d.nombre} anexoImagen={anexo} />);
   return new Response(new Uint8Array(pdf), {
     headers: { ...SIN_CACHE, "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${NOMBRES[tipo]}-${d.folio}.pdf"` },
   });

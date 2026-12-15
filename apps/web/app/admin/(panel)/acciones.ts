@@ -254,10 +254,10 @@ export async function generarEnlace(solicitudId: string): Promise<EnlaceGenerado
         .from(solicitud).where(eq(solicitud.id, solicitudId)).for("update");
       if (!s) return { error: "Trámite no encontrado." };
       if (s.estado === "cancelada") return { error: "Este trámite está cancelado." };
-    // Un trámite firmado solo admite un enlace nuevo para REPETIR la INE o la selfie que el equipo rechazó.
+    // Un trámite firmado solo admite un enlace nuevo para REPETIR la INE que el equipo rechazó.
     if (s.estado === "firmada") {
       const falta = await faltantesIdentidad(solicitudId);
-      if (!falta.ine && !falta.rostro) return { error: "Este trámite ya está firmado y no falta repetir ningún paso." };
+      if (!falta.ine) return { error: "Este trámite ya está firmado y no falta repetir ningún paso." };
     }
   
       // Cancela el enlace previo sin usar (vigente o vencido: sigue ocupando el índice de "un solo activo")

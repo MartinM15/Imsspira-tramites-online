@@ -1,14 +1,8 @@
 // Validación de los datos que captura el firmante (spec §4, paso 4). Pura: se prueba sin servidor ni base de datos.
-import { ENTIDADES_MX } from "./catalogos";
 
+// El domicilio ya NO se captura como texto: el cliente sube una foto de su comprobante de domicilio, que va como anexo del
+// contrato (decisión 15-dic-2026).
 export interface DatosAdicionales {
-  calle: string;
-  numExterior: string;
-  numInterior: string | null;
-  colonia: string;
-  codigoPostal: string;
-  municipio: string;
-  entidad: string;
   beneficiarioNombre: string;
   beneficiarioParentesco: string;
   ref1Nombre: string;
@@ -18,7 +12,6 @@ export interface DatosAdicionales {
 }
 
 export const CAMPOS_DATOS_ADICIONALES = [
-  "calle", "numExterior", "numInterior", "colonia", "codigoPostal", "municipio", "entidad",
   "beneficiarioNombre", "beneficiarioParentesco",
   "ref1Nombre", "ref1Telefono", "ref2Nombre", "ref2Telefono",
 ] as const;
@@ -53,17 +46,6 @@ export function validarDatosAdicionales(
     return t;
   };
 
-  const calle = texto("calle", "la calle");
-  const numExterior = texto("numExterior", "el número exterior", 1, 20);
-  const numInterior = v("numInterior") || null;
-  if (numInterior && numInterior.length > 20) e.numInterior = "Es demasiado largo.";
-  const colonia = texto("colonia", "la colonia");
-  const codigoPostal = v("codigoPostal").replace(/\D/g, "");
-  if (!/^\d{5}$/.test(codigoPostal)) e.codigoPostal = "El código postal son 5 dígitos.";
-  const municipio = texto("municipio", "el municipio o alcaldía");
-  const entidad = v("entidad");
-  if (!(ENTIDADES_MX as readonly string[]).includes(entidad)) e.entidad = "Elige el estado.";
-
   const beneficiarioNombre = v("beneficiarioNombre");
   if (!nombreCompleto(beneficiarioNombre)) e.beneficiarioNombre = "Escribe nombre y apellido del beneficiario.";
   const beneficiarioParentesco = texto("beneficiarioParentesco", "el parentesco", 3, 40);
@@ -86,7 +68,6 @@ export function validarDatosAdicionales(
   return {
     errores: {},
     datos: {
-      calle, numExterior, numInterior, colonia, codigoPostal, municipio, entidad,
       beneficiarioNombre, beneficiarioParentesco,
       ref1Nombre: r1.nombre, ref1Telefono: r1.telefono,
       ref2Nombre: r2.nombre, ref2Telefono: r2.telefono,

@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { normalizarTelefono, validarDatosAdicionales } from "../src";
 
 const ok = {
-  calle: "Av. Vallarta", numExterior: "1234", numInterior: "5B", colonia: "Americana", codigoPostal: "44160",
-  municipio: "Guadalajara", entidad: "Jalisco",
   beneficiarioNombre: "María Pérez López", beneficiarioParentesco: "Esposa",
   ref1Nombre: "Juan Hernández Ruiz", ref1Telefono: "33 2345 6789",
   ref2Nombre: "Laura Gómez Díaz", ref2Telefono: "+52 33 3456 7890",
@@ -21,30 +19,26 @@ describe("normalizarTelefono", () => {
 });
 
 describe("validarDatosAdicionales", () => {
-  it("acepta datos completos y los normaliza", () => {
+  it("acepta datos completos y normaliza los teléfonos", () => {
     const r = validar();
     expect(r.errores).toEqual({});
-    expect(r.datos).toMatchObject({
-      codigoPostal: "44160", ref1Telefono: "3323456789", ref2Telefono: "3334567890", numInterior: "5B",
-    });
+    expect(r.datos).toMatchObject({ ref1Telefono: "3323456789", ref2Telefono: "3334567890" });
   });
-  it("ya no se piden teléfono del beneficiario ni dirección de las referencias", () => {
-    const r = validar();
-    expect(Object.keys(r.datos!)).not.toEqual(expect.arrayContaining(["beneficiarioTelefono"]));
-    expect(Object.keys(r.datos!)).not.toEqual(expect.arrayContaining(["ref1Direccion"]));
-    expect(Object.keys(r.datos!)).not.toEqual(expect.arrayContaining(["ref2Direccion"]));
+  it("el domicilio ya NO se captura como texto (va en la foto del comprobante)", () => {
+    const llaves = Object.keys(validar().datos!);
+    for (const k of ["calle", "numExterior", "numInterior", "colonia", "codigoPostal", "municipio", "entidad", "beneficiarioTelefono", "ref1Direccion", "ref2Direccion"]) {
+      expect(llaves).not.toContain(k);
+    }
   });
-  it("el número interior es opcional", () => {
-    const r = validar({ numInterior: "" });
+  it("ignora campos de domicilio aunque lleguen en la entrada", () => {
+    const r = validarDatosAdicionales({ ...ok, calle: "Av. Vallarta", codigoPostal: "44160" } as never, ctx);
     expect(r.errores).toEqual({});
-    expect(r.datos?.numInterior).toBeNull();
+    expect(Object.keys(r.datos!)).not.toContain("calle");
   });
   it("limpia espacios repetidos", () => {
-    expect(validar({ calle: "  Av.   Vallarta  " }).datos?.calle).toBe("Av. Vallarta");
+    expect(validar({ beneficiarioNombre: "  María   Pérez  López " }).datos?.beneficiarioNombre).toBe("María Pérez López");
   });
   it.each([
-    [{ calle: "" }, "calle"], [{ numExterior: "" }, "numExterior"], [{ colonia: "x" }, "colonia"],
-    [{ codigoPostal: "4416" }, "codigoPostal"], [{ municipio: "" }, "municipio"], [{ entidad: "Narnia" }, "entidad"],
     [{ beneficiarioNombre: "María" }, "beneficiarioNombre"], [{ beneficiarioParentesco: "" }, "beneficiarioParentesco"],
     [{ ref1Nombre: "Juan" }, "ref1Nombre"], [{ ref1Telefono: "" }, "ref1Telefono"],
     [{ ref2Nombre: "12345 678" }, "ref2Nombre"],
@@ -62,7 +56,7 @@ describe("validarDatosAdicionales", () => {
     expect(validar({ ref2Nombre: "juan hernández ruiz" }).errores.ref2Nombre).toMatch(/distintas/);
   });
   it("reporta todos los errores a la vez", () => {
-    expect(Object.keys(validarDatosAdicionales({}, ctx).errores).length).toBeGreaterThanOrEqual(8);
+    expect(Object.keys(validarDatosAdicionales({}, ctx).errores).length).toBeGreaterThanOrEqual(5);
   });
   it("acepta nombres con acentos, ñ y apóstrofos", () => {
     expect(validar({ ref1Nombre: "Ángel Peña D'Alessio" }).errores).toEqual({});

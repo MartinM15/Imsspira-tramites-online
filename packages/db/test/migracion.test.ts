@@ -15,6 +15,8 @@ const sql10 = leer("0010_lectura_ine.sql");
 const sql11 = leer("0011_verificacion_facial.sql");
 const sql12 = leer("0012_motivo_cotejo.sql");
 const sql13 = leer("0013_evidencia_por_tramite.sql");
+const sql14 = leer("0014_es_prueba.sql");
+const sql15 = leer("0015_domicilio_en_foto.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -51,6 +53,8 @@ beforeAll(async () => {
   await db.exec(sql11);
   await db.exec(sql12);
   await db.exec(sql13);
+  await db.exec(sql14);
+  await db.exec(sql15);
   await db.exec(`insert into usuario_panel (id, nombre, rol) values ('${ASESOR}','Asesor Uno','asesor'),('${ADMIN}','Admin','admin');`);
   const c = await db.query<{ id: string }>(
     `insert into cuenta_pago (banco, clabe, beneficiario) values ('BBVA','012345678901234567','IMSSPIRA') returning id`,
@@ -559,5 +563,34 @@ describe("0011: verificación facial", () => {
     expect(r.rows.every((x) => (x as { relrowsecurity: boolean }).relrowsecurity)).toBe(true);
     const g = await db.query(`select 1 from information_schema.role_table_grants where table_name = any($1) and grantee in ('anon','authenticated')`, [t]);
     expect(g.rows).toEqual([]);
+  });
+});
+
+describe("0014 y 0015: pruebas archivadas y domicilio en foto", () => {
+  it("un trámite puede marcarse como de prueba sin tocar su evidencia", async () => {
+    const sol = await nuevaSolicitud();
+    await db.query(`update solicitud set es_prueba = true where id = $1`, [sol]);
+    const r = await db.query(`select es_prueba from solicitud where id = $1`, [sol]);
+    expect((r.rows[0] as { es_prueba: boolean }).es_prueba).toBe(true);
+  });
+  it("los datos adicionales se guardan SIN domicilio escrito", async () => {
+    const sol = await nuevaSolicitud();
+    await db.query(
+      `insert into datos_adicionales (solicitud_id, beneficiario_nombre, beneficiario_parentesco, ref1_nombre, ref1_telefono, ref2_nombre, ref2_telefono)
+       values ($1,'Ana Pérez','Esposa','Juan Ruiz','3323456789','Laura Díaz','3334567890')`, [sol]);
+    const r = await db.query(`select calle, codigo_postal from datos_adicionales where solicitud_id = $1`, [sol]);
+    expect(r.rows[0]).toEqual({ calle: null, codigo_postal: null });
+  });
+  it("el código postal sigue validándose si se llega a capturar", async () => {
+    const sol = await nuevaSolicitud();
+    await expect(db.query(
+      `insert into datos_adicionales (solicitud_id, codigo_postal, beneficiario_nombre, beneficiario_parentesco, ref1_nombre, ref1_telefono, ref2_nombre, ref2_telefono)
+       values ($1,'44','Ana Pérez','Esposa','Juan Ruiz','3323456789','Laura Díaz','3334567890')`, [sol])).rejects.toThrow();
+  });
+  it("la huella de la foto del comprobante es opcional pero, si existe, es SHA-256 válido", async () => {
+    const sol = await nuevaSolicitud();
+    const ins = (ruta: string, sha: string | null) => db.query(`insert into comprobante_domicilio (solicitud_id, ruta, bytes, mime, sha256) values ($1,$2,50000,'image/jpeg',$3)`, [sol, ruta, sha]);
+    await expect(ins(`${sol}/a.jpg`, "no-es-hash")).rejects.toThrow();
+    await ins(`${sol}/b.jpg`, "a".repeat(64));
   });
 });

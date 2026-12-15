@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-11-borrador",
+  "version": "2026-12-15-borrador",
   "vigente_desde": "2026-12-09",
   "revisado_por_abogado": false,
   "empresa": {
@@ -76,7 +76,7 @@
   "documentos": {
     "prestacion": {
       "titulo": "CONTRATO DE PRESTACIÓN DE SERVICIOS PROFESIONALES DE ASESORÍA Y GESTIÓN DE TRÁMITES",
-      "preambulo": "En {{CIUDAD}}, {{ESTADO}}, a {{FECHA}}, celebran el presente contrato, por una parte {{RAZON_SOCIAL}}, en lo sucesivo \"IMSSPIRA\", y por la otra {{NOMBRE}}, con CURP {{CURP}}, NSS {{NSS}}, teléfono {{TELEFONO}} y domicilio para notificaciones en {{DOMICILIO}}, en lo sucesivo \"EL CLIENTE\", al tenor de las siguientes cláusulas:",
+      "preambulo": "En {{CIUDAD}}, {{ESTADO}}, a {{FECHA}}, celebran el presente contrato, por una parte {{RAZON_SOCIAL}}, en lo sucesivo \"IMSSPIRA\", y por la otra {{NOMBRE}}, con CURP {{CURP}}, NSS {{NSS}}, teléfono {{TELEFONO}} y domicilio para notificaciones el que consta en el comprobante de domicilio que se anexa a este contrato, en lo sucesivo \"EL CLIENTE\", al tenor de las siguientes cláusulas:",
       "clausulas": [
         {
           "titulo": "Objeto.",
@@ -114,7 +114,11 @@
           "texto": "Para la interpretación y el cumplimiento de este contrato, las partes se someten a los tribunales competentes de {{CIUDAD}}, {{ESTADO}}, renunciando a cualquier otro fuero que pudiera corresponderles."
         }
       ],
-      "cierre": "Leído que fue este contrato y enteradas las partes de su contenido y alcance, lo firman de conformidad."
+      "cierre": "Leído que fue este contrato y enteradas las partes de su contenido y alcance, lo firman de conformidad.",
+      "anexo_domicilio": {
+        "titulo": "ANEXO 1. COMPROBANTE DE DOMICILIO",
+        "leyenda": "Comprobante de domicilio presentado por {{NOMBRE}}. El domicilio que en él consta es el domicilio para notificaciones de EL CLIENTE."
+      }
     },
     "compromiso": {
       "titulo": "COMPROMISO Y HONORARIOS",

@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { and, count, eq, isNull, ne } from "drizzle-orm";
+import { and, count, eq, ne } from "drizzle-orm";
 import { esBorrador, valoresPendientes } from "@imsspira/core";
-import { solicitud, verificacionFacial } from "@imsspira/db";
+import { solicitud } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { ineEnRevision } from "@/lib/identidad";
 import { entorno, permitirBorrador } from "@/lib/entorno";
@@ -12,12 +12,8 @@ import { cerrarSesion } from "../acciones";
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const sesion = await requerirSesion();
   const borrador = esBorrador(configLegal);
-  const [[ine = { n: 0 }], [rostros = { n: 0 }]] = await Promise.all([
-    bd().select({ n: count() }).from(solicitud).where(and(ineEnRevision, ne(solicitud.estado, "cancelada"), eq(solicitud.esPrueba, false))),
-    bd().select({ n: count() }).from(verificacionFacial).innerJoin(solicitud, eq(solicitud.id, verificacionFacial.solicitudId))
-      .where(and(eq(verificacionFacial.estado, "pendiente"), isNull(verificacionFacial.reemplazadaEn), eq(solicitud.esPrueba, false))),
-  ]);
-  const pendientes = ine.n + rostros.n;
+  const [{ n: pendientes } = { n: 0 }] = await bd().select({ n: count() }).from(solicitud)
+    .where(and(ineEnRevision, ne(solicitud.estado, "cancelada"), eq(solicitud.esPrueba, false)));
   return (
     <>
       <nav className="-mx-6 -mt-6 mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-gris/30 bg-white px-6 py-3 text-sm font-semibold">

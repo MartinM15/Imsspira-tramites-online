@@ -17,6 +17,8 @@ const clausula = z.object({
 const parrafo = z.object({ texto: z.string().min(1), solo_si: z.enum(["pagare", "interes", "penalizacion"]).optional() });
 const plantillaDocumento = z.object({
   titulo: z.string().min(1),
+  /** Anexo con la foto del comprobante de domicilio del cliente (el domicilio ya no se captura como texto). */
+  anexo_domicilio: z.object({ titulo: z.string().min(1), leyenda: z.string().min(1) }).optional(),
   preambulo: z.string().min(1),
   clausulas: z.array(clausula).min(1),
   cierre: z.string().min(1),
@@ -85,7 +87,7 @@ export function cargarConfigLegal(json: unknown): ConfigLegal {
   const malAc = [...new Set([ac.titulo, ac.casilla, ac.frase_video, ...ac.parrafos.map((x) => x.texto)].flatMap(placeholdersDesconocidos))];
   if (malAc.length) throw new Error(`aceptacion_honorarios: marcador(es) desconocido(s): ${malAc.join(", ")}`);
   for (const [doc, p] of Object.entries(cfg.documentos)) {
-    const textos = [p.titulo, p.preambulo, p.cierre, ...p.clausulas.flatMap((c) => [c.titulo, c.texto])];
+    const textos = [p.titulo, p.preambulo, p.cierre, p.anexo_domicilio?.titulo ?? "", p.anexo_domicilio?.leyenda ?? "", ...p.clausulas.flatMap((c) => [c.titulo, c.texto])];
     const mal = [...new Set(textos.flatMap(placeholdersDesconocidos))];
     if (mal.length) throw new Error(`documentos.${doc}: marcador(es) desconocido(s): ${mal.join(", ")}`);
   }

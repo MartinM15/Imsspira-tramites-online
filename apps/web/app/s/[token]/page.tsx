@@ -1,7 +1,7 @@
 import Image from "next/image";
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { esBorrador, formatearCodigo, type EstadoEnlace } from "@imsspira/core";
-import { comprobanteDomicilio, cotejoIne, datosAdicionales, firma, verificacionFacial, verificacionIne } from "@imsspira/db";
+import { comprobanteDomicilio, cotejoIne, datosAdicionales, firma, verificacionIne } from "@imsspira/db";
 import { bd } from "@/lib/bd";
 import { documentosDelTramite } from "@/lib/documentos-datos";
 import { faltantesIdentidad } from "@/lib/identidad";
@@ -22,23 +22,18 @@ const MENSAJE: Record<Exclude<EstadoEnlace, "valido"> | "invalido", { titulo: st
   invalido: { titulo: "Este enlace no es válido", texto: "Revisa que lo hayas copiado completo o pide uno nuevo a tu asesor." },
 };
 
-type Rostro = "ninguno" | "pendiente" | "aprobada";
-
 /**
- * El cliente NUNCA espera a que el equipo revise: avanza paso a paso. Si luego se rechaza la INE o la selfie, ese paso se
- * le vuelve a pedir AL FINAL (ver la rama "firmada" de abajo). Con FIRMA_ESPERA_VERIFICACION=1 la firma espera la aprobación.
+ * El cliente NUNCA espera a que el equipo revise: avanza paso a paso. Si luego se rechaza su INE, ese paso se le vuelve a
+ * pedir AL FINAL (ver la rama "firmada" de abajo). (El reconocimiento facial / selfie se quitó el 15-dic-2026.)
  */
-function pasoDe(estado: string, tieneDatos: boolean, rostro: Rostro): Paso {
-  const esperaVerificacion = process.env.FIRMA_ESPERA_VERIFICACION === "1";
+function pasoDe(estado: string, tieneDatos: boolean): Paso {
   if (estado === "creada" || estado === "enviada") return "consentimiento";
   if (estado === "abierta") return "ine";
   if (estado === "error_datos") return "pausa";
   // "revision_manual" es el estado antiguo (cuando esa revisión frenaba al cliente): hoy se trata como INE ya enviada.
-  if (estado === "ine_ok" || estado === "rostro_ok" || estado === "revision_manual") return tieneDatos ? "documentos" : rostro === "ninguno" ? "selfie" : "datos";
+  if (estado === "ine_ok" || estado === "rostro_ok" || estado === "revision_manual") return tieneDatos ? "documentos" : "datos";
   if (estado === "datos_confirmados") return "honorarios";
-  // honorarios_aceptados (el estado "firmada" se atiende aparte)
-  if (esperaVerificacion) return rostro === "ninguno" ? "selfie" : rostro === "pendiente" ? "espera_rostro" : "firma";
-  return "firma";
+  return "firma"; // honorarios_aceptados (el estado "firmada" se atiende aparte)
 }
 
 const DOCS_FIRMADOS = [
@@ -67,21 +62,18 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
   const db = bd();
 
   // Ya firmó. El enlace sigue sirviendo (hasta su vencimiento original) para descargar sus documentos y, si el equipo
-  // rechazó su INE o su selfie, para REPETIR ese paso al final.
+  // rechazó su INE, para REPETIR ese paso al final.
   if (e && e.estado === "firmada" && (e.estadoEnlace === "usado" || e.estadoEnlace === "valido") && new Date() < e.expira) {
-    const [[f], falta, [rechazoIne], [rechazoRostro], ine] = await Promise.all([
+    const [[f], falta, [rechazoIne], ine] = await Promise.all([
       db.select({ codigo: firma.codigoVerificacion }).from(firma).where(eq(firma.solicitudId, e.solicitudId)),
       faltantesIdentidad(e.solicitudId),
       db.select({ motivo: cotejoIne.motivo }).from(cotejoIne)
         .where(and(eq(cotejoIne.solicitudId, e.solicitudId), eq(cotejoIne.proveedor, "revision_manual"), eq(cotejoIne.resultado, "rechazado")))
         .orderBy(desc(cotejoIne.creadoEn)).limit(1),
-      db.select({ motivo: verificacionFacial.motivo }).from(verificacionFacial)
-        .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), eq(verificacionFacial.estado, "rechazada"), isNotNull(verificacionFacial.reemplazadaEn)))
-        .orderBy(desc(verificacionFacial.revisadoEn)).limit(1),
       db.select({ lado: verificacionIne.lado }).from(verificacionIne)
         .where(and(eq(verificacionIne.solicitudId, e.solicitudId), isNull(verificacionIne.reemplazadaEn))),
     ]);
-    const pendientes = [falta.ine && "las fotos de tu INE", falta.rostro && "tu selfie de verificación"].filter(Boolean) as string[];
+    const pendientes = [falta.ine && "las fotos de tu INE"].filter(Boolean) as string[];
 
     if (e.estadoEnlace === "valido" && pendientes.length) {
       return (
@@ -92,8 +84,8 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
           </p>
           <div className="mt-4">
             <Flujo
-              token={token} paso={falta.ine ? "ine" : "selfie"} hashDocumentos={null} aceptacion={null} nombre={e.nombre} datos={null}
-              textoConsentimiento="" comprobanteSubido={true} motivoRostro={rechazoRostro?.motivo ?? null} motivoIne={rechazoIne?.motivo ?? null}
+              token={token} paso="ine" hashDocumentos={null} aceptacion={null} nombre={e.nombre} datos={null}
+              textoConsentimiento="" comprobanteSubido={true} motivoIne={rechazoIne?.motivo ?? null}
               ineSubida={{ frente: ine.some((i) => i.lado === "frente"), reverso: ine.some((i) => i.lado === "reverso") }}
             />
           </div>
@@ -140,30 +132,23 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
     );
   }
 
-  const [ine, [d], [comprobante], [rostroVigente], [rostroRechazado], [ineRechazada]] = await Promise.all([
+  const [ine, [d], [comprobante], [ineRechazada]] = await Promise.all([
     db.select({ lado: verificacionIne.lado }).from(verificacionIne)
       .where(and(eq(verificacionIne.solicitudId, e.solicitudId), isNull(verificacionIne.reemplazadaEn))),
     db.select().from(datosAdicionales).where(eq(datosAdicionales.solicitudId, e.solicitudId)),
     db.select({ id: comprobanteDomicilio.id }).from(comprobanteDomicilio)
       .where(and(eq(comprobanteDomicilio.solicitudId, e.solicitudId), isNull(comprobanteDomicilio.reemplazadaEn))),
-    db.select({ estado: verificacionFacial.estado }).from(verificacionFacial)
-      .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), isNull(verificacionFacial.reemplazadaEn))),
-    db.select({ motivo: verificacionFacial.motivo }).from(verificacionFacial)
-      .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), eq(verificacionFacial.estado, "rechazada"), isNotNull(verificacionFacial.reemplazadaEn)))
-      .orderBy(desc(verificacionFacial.revisadoEn)).limit(1),
     db.select({ motivo: cotejoIne.motivo }).from(cotejoIne)
       .where(and(eq(cotejoIne.solicitudId, e.solicitudId), eq(cotejoIne.proveedor, "revision_manual"), eq(cotejoIne.resultado, "rechazado")))
       .orderBy(desc(cotejoIne.creadoEn)).limit(1),
   ]);
-  const rostro: Rostro = !rostroVigente ? "ninguno" : rostroVigente.estado === "aprobada" ? "aprobada" : "pendiente";
   // Los datos son del propio firmante: se le devuelven para que pueda corregirlos.
   const datos: ValoresDatos | null = d ? {
-    calle: d.calle, numExterior: d.numExterior, numInterior: d.numInterior ?? "", colonia: d.colonia, codigoPostal: d.codigoPostal,
-    municipio: d.municipio, entidad: d.entidad, beneficiarioNombre: d.beneficiarioNombre, beneficiarioParentesco: d.beneficiarioParentesco,
+    beneficiarioNombre: d.beneficiarioNombre, beneficiarioParentesco: d.beneficiarioParentesco,
     ref1Nombre: d.ref1Nombre, ref1Telefono: d.ref1Telefono, ref2Nombre: d.ref2Nombre, ref2Telefono: d.ref2Telefono,
   } : null;
 
-  const paso = pasoDe(e.estado, d !== undefined, rostro);
+  const paso = pasoDe(e.estado, d !== undefined);
   // La huella de lo que el firmante está a punto de revisar: al confirmar se compara con la vigente.
   const necesitaDocs = paso === "documentos" || paso === "honorarios";
   const docs = necesitaDocs ? await documentosDelTramite(e.solicitudId) : null;
@@ -181,7 +166,6 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
         paso={paso}
         hashDocumentos={hashDocumentos}
         aceptacion={aceptacion}
-        motivoRostro={!rostroVigente ? (rostroRechazado?.motivo ?? null) : null}
         motivoIne={ine.length < 2 ? (ineRechazada?.motivo ?? null) : null}
         comprobanteSubido={comprobante !== undefined}
         nombre={e.nombre}

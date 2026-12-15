@@ -3,7 +3,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import { formatearCodigo, type Trazo } from "@imsspira/core";
 import { almacen } from "./almacen";
-import { documentosDelTramite } from "./documentos-datos";
+import { bytesComprobante, documentosDelTramite } from "./documentos-datos";
 import { urlBase } from "./entorno";
 import { fechaHoraLarga } from "./etiquetas";
 import { RUTA_FIRMA_REPRESENTANTE, sha256 } from "./firmado-util";
@@ -21,7 +21,7 @@ export interface EntradaFirmado {
   ip: string | null;
   dispositivo: string | null;
   /** Estado de la verificación de identidad AL MOMENTO de firmar (puede seguir en revisión). */
-  identidad: { ine: string; rostro: string };
+  identidad: { ine: string };
 }
 
 /**
@@ -39,8 +39,9 @@ export async function generarDocumentosFirmados(x: EntradaFirmado) {
     codigo: x.codigo, firmadoEn: fechaHoraLarga(x.firmadoEn), url: urlVerificacion,
   };
 
+  const anexo = d.docs.prestacion.anexo ? await bytesComprobante(x.solicitudId) : null;
   const [prestacion, compromiso] = await Promise.all([
-    renderToBuffer(<DocumentoPdf modelo={d.docs.prestacion} folio={d.folio} firmanteNombre={d.nombre} firma={firma} />),
+    renderToBuffer(<DocumentoPdf modelo={d.docs.prestacion} folio={d.folio} firmanteNombre={d.nombre} firma={firma} anexoImagen={anexo} />),
     renderToBuffer(<DocumentoPdf modelo={d.docs.compromiso} folio={d.folio} firmanteNombre={d.nombre} firma={firma} />),
   ]);
   const hPrestacion = sha256(prestacion);
@@ -55,6 +56,7 @@ export async function generarDocumentosFirmados(x: EntradaFirmado) {
         aceptadoEn: fechaHoraLarga(x.aceptadoEn), videoSha256: x.videoSha256,
         documentos: [{ etiqueta: "del contrato", sha256: hPrestacion }, { etiqueta: "del compromiso", sha256: hCompromiso }],
         ip: x.ip, dispositivo: x.dispositivo?.slice(0, 120) ?? null, borrador: d.docs.prestacion.borrador, identidad: x.identidad,
+        comprobanteSha256: d.docs.prestacion.anexo?.sha256 ?? null,
       }}
     />,
   );

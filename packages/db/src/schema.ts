@@ -191,13 +191,13 @@ export const cotejoIne = pgTable("cotejo_ine", {
 // Datos que captura el firmante tras verificar su identidad (migración 0006)
 export const datosAdicionales = pgTable("datos_adicionales", {
   solicitudId: uuid("solicitud_id").primaryKey().references(() => solicitud.id),
-  calle: text("calle").notNull(),
-  numExterior: text("num_exterior").notNull(),
+  calle: text("calle"), // ya no se captura (ver migración 0015)
+  numExterior: text("num_exterior"), // ya no se captura (ver migración 0015)
   numInterior: text("num_interior"),
-  colonia: text("colonia").notNull(),
-  codigoPostal: text("codigo_postal").notNull(),
-  municipio: text("municipio").notNull(),
-  entidad: text("entidad").notNull(),
+  colonia: text("colonia"), // ya no se captura (ver migración 0015)
+  codigoPostal: text("codigo_postal"), // ya no se captura (ver migración 0015)
+  municipio: text("municipio"), // ya no se captura (ver migración 0015)
+  entidad: text("entidad"), // ya no se captura (ver migración 0015)
   beneficiarioNombre: text("beneficiario_nombre").notNull(),
   beneficiarioParentesco: text("beneficiario_parentesco").notNull(),
   ref1Nombre: text("ref1_nombre").notNull(),
@@ -240,6 +240,7 @@ export const comprobanteDomicilio = pgTable(
     mime: text("mime").notNull(),
     nitidez: numeric("nitidez", { mode: "number" }),
     brillo: numeric("brillo", { mode: "number" }),
+    sha256: text("sha256"), // huella de la foto (anexo del contrato)
     creadoEn: fecha("creado_en").notNull().defaultNow(),
     reemplazadaEn: fecha("reemplazada_en"),
   },

@@ -61,8 +61,8 @@ Los usuarios se desactivan, no se borran. El admin crea las cuentas (sin registr
 
 1. Abre el enlace; consentimiento y aviso de privacidad (casilla de datos sensibles).
 2. **INE** frente y reverso: legibilidad en el dispositivo (enfoque, reflejos, bordes, luz, resolución) y en el servidor; OCR de nombre y CURP; cotejo contra los datos prellenados; vigencia.
-3. **Selfie con prueba de vida** (reto activo aleatorio + detección de suplantación), comparada contra la foto de la INE.
-4. **Datos adicionales:** domicilio para notificaciones, beneficiario y dos referencias (nombre, dirección, teléfono).
+3. ~~Selfie con prueba de vida~~ **Quitada el 15-dic-2026** para simplificar el proceso: la identidad se verifica solo con la INE.
+4. **Datos adicionales:** **foto del comprobante de domicilio** (el domicilio no se escribe; la foto va como anexo del contrato), beneficiario y dos referencias (nombre completo y teléfono).
 5. **Revisión de datos y documentos:** datos completos (ya verificada la identidad), visor de los dos PDF. Botón "Algo está mal" que pausa el trámite y avisa al asesor; el cliente no edita los datos prellenados.
 6. **Aceptación de honorarios:** monto en número y letra, leyenda (§7), casilla y **video de ~10 segundos** diciendo: "Yo, {nombre}, acepto pagar ${monto} a IMSSPIRA".
 7. **Firma única** (nombre escrito + trazo), aplicada a ambos documentos.
@@ -87,7 +87,7 @@ Documentos: **Prestación de servicios profesionales de asesoría y gestión de 
 | Honorarios en número y letra | Prestación (3 apariciones) y Compromiso | Asesor captura; letra automática; **fuente única** |
 | Fecha (día, mes, año) | Prestación | Automática al firmar |
 | Ciudad | Prestación | Fija: Guadalajara, Jalisco |
-| Domicilio, beneficiario, 2 referencias | Prestación | Firmante (paso 4) |
+| Domicilio (foto del comprobante, como anexo), beneficiario, 2 referencias | Prestación | Firmante (paso 4) |
 | Firma del cliente | Ambos | Firmante |
 | Firma de IMSSPIRA | Ambos | Imagen de la firma del representante legal (la carga el admin) |
 | Cláusulas con parámetros (interés, penalización, ley de datos, garantía) | Prestación | Se rellenan desde el JSON legal (§11) |

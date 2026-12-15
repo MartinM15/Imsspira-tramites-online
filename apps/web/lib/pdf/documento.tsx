@@ -44,7 +44,7 @@ export interface FirmaEnPdf {
   url: string; // dirección de verificación
 }
 
-export function DocumentoPdf({ modelo, folio, firmanteNombre, firma }: { modelo: DocumentoModelo; folio: string; firmanteNombre: string; firma?: FirmaEnPdf }) {
+export function DocumentoPdf({ modelo, folio, firmanteNombre, firma, anexoImagen }: { modelo: DocumentoModelo; folio: string; firmanteNombre: string; firma?: FirmaEnPdf; anexoImagen?: Uint8Array | null }) {
   return (
     <Document title={modelo.titulo} author="IMSSPIRA" subject={`Folio ${folio}`}>
       <Page size="LETTER" style={e.pagina}>
@@ -113,6 +113,27 @@ export function DocumentoPdf({ modelo, folio, firmanteNombre, firma }: { modelo:
           <Text render={({ pageNumber, totalPages }) => `Página ${pageNumber} de ${totalPages}`} />
         </View>
       </Page>
+
+      {/* Anexo: foto del comprobante de domicilio (el domicilio ya no se escribe: es el que consta aquí) */}
+      {modelo.anexo && anexoImagen && (
+        <Page size="LETTER" style={e.pagina}>
+          {modelo.borrador && <Text fixed style={e.marcaAgua}>BORRADOR</Text>}
+          <View style={e.encabezado} fixed>
+            {/* eslint-disable-next-line jsx-a11y/alt-text -- el componente Image de react-pdf no genera HTML */}
+            <Image src={logoPng()} style={e.logo} />
+            <Text style={e.eslogan}>{marca.eslogan}</Text>
+          </View>
+          <Text style={e.titulo}>{modelo.anexo.titulo}</Text>
+          <Text style={e.parrafo}>{modelo.anexo.leyenda}</Text>
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- Image de react-pdf */}
+          <Image src={Buffer.from(anexoImagen)} style={{ width: "100%", height: 520, objectFit: "contain", marginTop: 6, borderWidth: 1, borderColor: marca.gris }} />
+          <Text style={{ fontSize: 7.5, color: marca.gris, marginTop: 8 }}>Huella SHA-256 de la imagen: {modelo.anexo.sha256}</Text>
+          <View style={e.pie} fixed>
+            <Text>Folio {folio} · Versión legal {modelo.versionLegal}{modelo.borrador ? " · BORRADOR" : ""}</Text>
+            <Text render={({ pageNumber, totalPages }) => `Página ${pageNumber} de ${totalPages}`} />
+          </View>
+        </Page>
+      )}
     </Document>
   );
 }
@@ -140,7 +161,8 @@ export interface DatosConstancia {
   ip: string | null;
   dispositivo: string | null;
   borrador: boolean;
-  identidad: { ine: string; rostro: string };
+  identidad: { ine: string };
+  comprobanteSha256: string | null;
 }
 
 /** Comprobante del acto de firma: reúne la evidencia y las huellas para poder verificar los documentos. */
@@ -150,8 +172,9 @@ export function ConstanciaPdf({ c }: { c: DatosConstancia }) {
     ["Código de verificación", formatearCodigo(c.codigo)], ["Versión de la configuración legal", c.versionLegal],
     ["Honorarios aceptados", c.monto], ["Aceptación (casilla y video)", c.aceptadoEn],
     ["SHA-256 del video", c.videoSha256, true],
+    ...(c.comprobanteSha256 ? [["SHA-256 del comprobante de domicilio", c.comprobanteSha256, true] as [string, string, boolean]] : []),
     ...c.documentos.map((d) => [`SHA-256 ${d.etiqueta}`, d.sha256, true] as [string, string, boolean]),
-    ["Verificación de la INE al firmar", c.identidad.ine], ["Verificación facial al firmar", c.identidad.rostro],
+    ["Verificación de la INE al firmar", c.identidad.ine],
     ["Dirección IP", c.ip ?? "No disponible"], ["Dispositivo", c.dispositivo ?? "No disponible"],
   ];
   return (

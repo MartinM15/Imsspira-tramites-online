@@ -9,15 +9,14 @@ const json = JSON.parse(readFileSync(new URL("../../../config/legal.json", impor
 const cfg = () => cargarConfigLegal(structuredClone(json));
 
 const adicionales = validarDatosAdicionales({
-  calle: "Av. Vallarta", numExterior: "1234", numInterior: "5B", colonia: "Americana", codigoPostal: "44160", municipio: "Guadalajara", entidad: "Jalisco",
-  beneficiarioNombre: "María Pérez López", beneficiarioParentesco: "Esposa",
+    beneficiarioNombre: "María Pérez López", beneficiarioParentesco: "Esposa",
   ref1Nombre: "Juan Hernández Ruiz", ref1Telefono: "3323456789",
   ref2Nombre: "Laura Gómez Díaz", ref2Telefono: "3334567890",
 }, { telefonoCliente: "3312345678" }).datos!;
 
 const datos: DatosDocumento = {
   nombre: "JESUS MARTIN MURILLO JASSO", curp: "MUJJ930113HJCRSS01", nss: "04089322996", telefono: "3312345678", afore: "SURA",
-  saldoCentavos: 45_000_00, honorariosCentavos: 9_000_00, contrasenaAforeRegistrada: true, adicionales, fechaFirma: null,
+  saldoCentavos: 45_000_00, honorariosCentavos: 9_000_00, contrasenaAforeRegistrada: true, adicionales, comprobanteSha256: "c".repeat(64), fechaFirma: null,
 };
 const todoTexto = (d: ReturnType<typeof construirDocumentos>["prestacion"]) => [d.preambulo, d.cierre, ...d.clausulas.map((c) => `${c.titulo} ${c.texto}`)].join("\n");
 
@@ -64,9 +63,21 @@ describe("construirDocumentos", () => {
     expect(t).toContain("JESUS MARTIN MURILLO JASSO");
     expect(t).toContain("CURP MUJJ930113HJCRSS01");
     expect(t).toContain("NSS 04089322996");
-    expect(t).toContain("Av. Vallarta 1234, interior 5B, colonia Americana, C.P. 44160, Guadalajara, Jalisco");
+    expect(t).toContain("domicilio para notificaciones el que consta en el comprobante de domicilio que se anexa");
     expect(t).toContain("$9,000.00 (NUEVE MIL PESOS 00/100 M.N.)");
     expect(d.compromiso.preambulo).toContain("$45,000.00 (CUARENTA Y CINCO MIL PESOS 00/100 M.N.)");
+  });
+  it("el contrato lleva como anexo el comprobante de domicilio, con su huella", () => {
+    expect(d.prestacion.anexo).toMatchObject({ titulo: "ANEXO 1. COMPROBANTE DE DOMICILIO", sha256: "c".repeat(64) });
+    expect(d.prestacion.anexo!.leyenda).toContain("JESUS MARTIN MURILLO JASSO");
+    expect(d.compromiso.anexo).toBeNull(); // solo el contrato lo lleva
+  });
+  it("sin comprobante no hay anexo", () => {
+    expect(construirDocumentos(cfg(), { ...datos, comprobanteSha256: null }).prestacion.anexo).toBeNull();
+  });
+  it("cambiar la foto del comprobante cambia la huella de lo que se firma", () => {
+    const h = hashDocumentos(d);
+    expect(hashDocumentos(construirDocumentos(cfg(), { ...datos, comprobanteSha256: "d".repeat(64) }))).not.toBe(h);
   });
   it("las referencias llevan solo nombre y teléfono", () => {
     const t = todoTexto(d.prestacion);

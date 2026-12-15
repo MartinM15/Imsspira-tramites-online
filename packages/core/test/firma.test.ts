@@ -59,13 +59,12 @@ describe("construirAceptacion (leyenda §7)", () => {
   const json = JSON.parse(readFileSync(new URL("../../../config/legal.json", import.meta.url), "utf8"));
   const cfg = () => cargarConfigLegal(structuredClone(json));
   const adicionales = validarDatosAdicionales({
-    calle: "Av. Vallarta", numExterior: "1", colonia: "Americana", codigoPostal: "44160", municipio: "Guadalajara", entidad: "Jalisco",
-    beneficiarioNombre: "María Pérez López", beneficiarioParentesco: "Esposa", ref1Nombre: "Juan Hernández Ruiz", ref1Telefono: "3323456789",
+        beneficiarioNombre: "María Pérez López", beneficiarioParentesco: "Esposa", ref1Nombre: "Juan Hernández Ruiz", ref1Telefono: "3323456789",
     ref2Nombre: "Laura Gómez Díaz", ref2Telefono: "3334567890",
   }, { telefonoCliente: "3312345678" }).datos!;
   const datos: DatosDocumento = {
     nombre: "JESUS MARTIN MURILLO JASSO", curp: "MUJJ930113HJCRSS01", nss: "04089322996", telefono: "3312345678", afore: "SURA",
-    saldoCentavos: 45_000_00, honorariosCentavos: 9_000_00, contrasenaAforeRegistrada: false, adicionales, fechaFirma: null,
+    saldoCentavos: 45_000_00, honorariosCentavos: 9_000_00, contrasenaAforeRegistrada: false, adicionales, comprobanteSha256: "c".repeat(64), fechaFirma: null,
   };
 
   it("lleva el monto en número y letra, el plazo y el texto de depósito, sin cuentas", () => {

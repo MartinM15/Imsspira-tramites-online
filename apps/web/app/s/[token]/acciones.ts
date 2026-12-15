@@ -4,21 +4,20 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
-  ACCIONES_RETO, CAMPOS_DATOS_ADICIONALES, decidirCotejoIne, generarCodigoVerificacion, generarReto, hashToken, nombreFirmaValido,
-  retoValido, validarDatosAdicionales, validarTrazo, type MotivoIne,
+  CAMPOS_DATOS_ADICIONALES, decidirCotejoIne, generarCodigoVerificacion, hashToken, nombreFirmaValido,
+  validarDatosAdicionales, validarTrazo, type MotivoIne,
 } from "@imsspira/core";
 import {
   aceptacionHonorarios, comprobanteDomicilio, confirmacionDatos, cotejoIne, consentimiento, datosAdicionales, documentoFirmado, firma, historialCambios,
-  observacionFirmante, retoFacial, solicitud, tokenEnlace, verificacionFacial, verificacionIne,
+  observacionFirmante, solicitud, tokenEnlace, verificacionIne,
 } from "@imsspira/db";
 import { almacen } from "@/lib/almacen";
 import { registrarAuditoria } from "@/lib/auditoria";
 import { bd } from "@/lib/bd";
 import { cifradorApp, contextoCampo, deBytes } from "@/lib/cifrado";
 import { enlaceVigente, excedeLimite } from "@/lib/firmante";
-import { procesarComparacion } from "@/lib/comparacion-facial";
 import { documentosDelTramite } from "@/lib/documentos-datos";
-import { cerrarEnlaceSiCompleto, estadoIdentidad, faltantesIdentidad, TEXTO_INE, TEXTO_ROSTRO } from "@/lib/identidad";
+import { cerrarEnlaceSiCompleto, estadoIdentidad, faltantesIdentidad, TEXTO_INE } from "@/lib/identidad";
 import { rutaFirmado, sha256 } from "@/lib/firmado-util";
 import { configLegal } from "@/lib/legal";
 import { esperarLectura, iniciarLectura, leerLectura, procesarLectura } from "@/lib/lectura-ine";
@@ -41,8 +40,6 @@ export interface RespuestaFirmante {
   codigo?: string;
   /** El trámite regresó a un paso anterior (el texto legal cambió): la pantalla debe recargarse. */
   reiniciar?: boolean;
-  /** Reto de la selfie con prueba de vida. */
-  reto?: { id: string; acciones: string[]; codigo: string };
 }
 
 const ENLACE_INVALIDO = "Este enlace ya no es válido. Pide uno nuevo a tu asesor.";
@@ -328,11 +325,14 @@ export async function confirmarSubidaComprobante(token: string, ruta: string, ni
   if (info.mime !== "image/jpeg" || info.bytes < MIN_BYTES || info.bytes > MAX_BYTES) return { error: "La imagen no es válida. Vuelve a tomarla." };
 
   const num = (n: number, max: number) => (Number.isFinite(n) && n >= 0 && n <= max ? n : null);
+  // La huella de la foto entra en lo que el cliente confirma y firma (va como anexo del contrato).
+  const bytesFoto = await almacen.descargar("comprobantes", ruta);
+  if (!bytesFoto) return { error: "No se pudo leer la imagen. Vuelve a tomarla." };
   await bd().transaction(async (tx) => {
     await tx.update(comprobanteDomicilio).set({ reemplazadaEn: new Date() })
       .where(and(eq(comprobanteDomicilio.solicitudId, e.solicitudId), isNull(comprobanteDomicilio.reemplazadaEn)));
     await tx.insert(comprobanteDomicilio).values({
-      solicitudId: e.solicitudId, ruta, bytes: info.bytes, mime: info.mime, nitidez: num(nitidez, 1e9), brillo: num(brillo, 255),
+      solicitudId: e.solicitudId, ruta, bytes: info.bytes, mime: info.mime, nitidez: num(nitidez, 1e9), brillo: num(brillo, 255), sha256: sha256(bytesFoto),
     });
     await registrarAuditoria(tx, { usuarioId: null, accion: "comprobante_subido", solicitudId: e.solicitudId, detalle: { bytes: info.bytes } });
   });
@@ -424,14 +424,7 @@ export async function firmar(token: string, entrada: { nombreEscrito: string; tr
   if (!s) return { error: ENLACE_INVALIDO };
   if (!nombreFirmaValido(nombreEscrito, s.nombre)) return { error: "Escribe tu nombre completo, tal como aparece en tu INE." };
 
-  // La verificación de identidad NO frena la firma: las revisiones del equipo van en paralelo y, si algo se rechaza,
-  // el paso se le vuelve a pedir al cliente al final. Con FIRMA_ESPERA_VERIFICACION=1 se vuelve a exigir la aprobación antes de firmar.
-  if (process.env.FIRMA_ESPERA_VERIFICACION === "1") {
-    const [rostro] = await db.select({ estado: verificacionFacial.estado }).from(verificacionFacial)
-      .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), isNull(verificacionFacial.reemplazadaEn)));
-    if (!rostro) return { error: "Falta tu selfie de verificación de identidad." };
-    if (rostro.estado !== "aprobada") return { error: "Tu verificación de identidad todavía no está aprobada. Tu asesor la está revisando." };
-  }
+  // La verificación de la INE NO frena la firma: la revisión del equipo va en paralelo y, si se rechaza, el paso se le vuelve a pedir al final.
   const identidad = await estadoIdentidad(e.solicitudId);
   const faltan = await faltantesIdentidad(e.solicitudId);
 
@@ -469,7 +462,7 @@ export async function firmar(token: string, entrada: { nombreEscrito: string; tr
     finales = await generarDocumentosFirmados({
       solicitudId: e.solicitudId, firmadoEn, codigo, nombreEscrito, trazo: t.trazo, aceptadoEn: acept.aceptadoEn,
       videoSha256: acept.videoSha256, ip, dispositivo: userAgent,
-      identidad: { ine: TEXTO_INE[identidad.ine], rostro: TEXTO_ROSTRO[identidad.rostro] },
+      identidad: { ine: TEXTO_INE[identidad.ine] },
     });
     for (const doc of finales.documentos) {
       const ruta = rutaFirmado(e.solicitudId, doc.tipo);
@@ -488,8 +481,8 @@ export async function firmar(token: string, entrada: { nombreEscrito: string; tr
           solicitudId: e.solicitudId, tipo: doc.tipo, ruta: rutaFirmado(e.solicitudId, doc.tipo), sha256: doc.sha256, bytes: doc.pdf.byteLength,
         });
       }
-      // El enlace se cierra al firmar, salvo que falte repetir la INE o la selfie: entonces sigue sirviendo para eso.
-      if (!faltan.ine && !faltan.rostro) await tx.update(tokenEnlace).set({ usadoEn: firmadoEn }).where(eq(tokenEnlace.id, e.tokenId));
+      // El enlace se cierra al firmar, salvo que falte repetir la INE: entonces sigue sirviendo para eso.
+      if (!faltan.ine) await tx.update(tokenEnlace).set({ usadoEn: firmadoEn }).where(eq(tokenEnlace.id, e.tokenId));
       await tx.update(solicitud).set({ estado: "firmada" }).where(eq(solicitud.id, e.solicitudId));
       await registrarAuditoria(tx, {
         usuarioId: null, accion: "documentos_firmados", solicitudId: e.solicitudId,
@@ -503,97 +496,4 @@ export async function firmar(token: string, entrada: { nombreEscrito: string; tr
     return { error: "No se pudo completar la firma. Inténtalo de nuevo; si persiste, avisa a tu asesor." };
   }
   return { ok: true, codigo };
-}
-
-/* ───────────── Selfie con prueba de vida ───────────── */
-
-// La selfie se puede hacer en cualquier punto tras aprobar la INE (y antes de firmar). Se pide justo después de la INE;
-// solo la FIRMA espera la aprobación, para no frenar al cliente mientras una persona revisa el video.
-const ESTADOS_SELFIE = ["ine_ok", "rostro_ok", "revision_manual", "datos_confirmados", "honorarios_aceptados", "firmada"] as const;
-const VIGENCIA_RETO_MIN = 15;
-const EXT_VIDEO_SELFIE: Record<string, string> = { "video/webm": "webm", "video/mp4": "mp4", "video/quicktime": "mov" };
-
-/** Entrega el reto: 2 acciones al azar y un código de 4 dígitos. Queda registrado para atar el video a este intento. */
-export async function iniciarSelfie(token: string): Promise<RespuestaFirmante> {
-  const e = await enlaceVigente(token);
-  if (!e || !(ESTADOS_SELFIE as readonly string[]).includes(e.estado)) return { error: ENLACE_INVALIDO };
-  if (await excedeLimite(claveLimite(token), "firmante_reto", 8, 60)) return { error: DEMASIADOS };
-  const [aprobada] = await bd().select({ id: verificacionFacial.id }).from(verificacionFacial)
-    .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), isNull(verificacionFacial.reemplazadaEn), eq(verificacionFacial.estado, "aprobada")));
-  if (aprobada) return { error: "Tu identidad ya fue verificada." };
-
-  const r = generarReto();
-  const [fila] = await bd().insert(retoFacial).values({
-    solicitudId: e.solicitudId, tokenId: e.tokenId, acciones: r.acciones, codigo: r.codigo,
-    expiraEn: new Date(Date.now() + VIGENCIA_RETO_MIN * 60_000),
-  }).returning({ id: retoFacial.id });
-  return { ok: true, reto: { id: fila!.id, acciones: r.acciones.map((a) => ACCIONES_RETO[a]), codigo: r.codigo } };
-}
-
-async function retoUtilizable(e: { solicitudId: string; tokenId: string }, retoId: string) {
-  if (!/^[0-9a-f-]{36}$/.test(retoId)) return null;
-  const [r] = await bd().select().from(retoFacial).where(and(eq(retoFacial.id, retoId), eq(retoFacial.solicitudId, e.solicitudId), eq(retoFacial.tokenId, e.tokenId)));
-  if (!r || r.usadoEn || r.expiraEn.getTime() < Date.now() || !retoValido({ acciones: r.acciones, codigo: r.codigo })) return null;
-  return r;
-}
-
-export async function prepararSubidaSelfie(token: string, retoId: string, tipo: "foto" | "video", mime = "image/jpeg"): Promise<RespuestaFirmante> {
-  const e = await enlaceVigente(token);
-  if (!e || !(ESTADOS_SELFIE as readonly string[]).includes(e.estado)) return { error: ENLACE_INVALIDO };
-  if (!(await retoUtilizable(e, retoId))) return { error: "El reto venció. Vuelve a empezar la selfie." };
-  if (await excedeLimite(claveLimite(token), "firmante_subida_selfie", 12, 60)) return { error: DEMASIADOS };
-  try {
-    if (tipo === "foto") {
-      const ruta = `${e.solicitudId}/selfie-${retoId}.jpg`;
-      return { url: (await almacen.urlSubida("selfies", ruta)).url, ruta };
-    }
-    if (!(mime in EXT_VIDEO_SELFIE)) return { error: "Formato de video no admitido." };
-    const ruta = `${e.solicitudId}/reto-${retoId}.${EXT_VIDEO_SELFIE[mime]}`;
-    return { url: (await almacen.urlSubida("videos", ruta)).url, ruta };
-  } catch (err) {
-    console.error("prepararSubidaSelfie falló:", err instanceof Error ? err.message : err);
-    return { error: "No se pudo preparar la subida. Inténtalo de nuevo." };
-  }
-}
-
-/** Registra la selfie y el video del reto, y lanza en segundo plano la comparación con la INE. Queda pendiente de revisión humana. */
-export async function confirmarSelfie(token: string, x: { retoId: string; mimeVideo: string; duracionMs: number }): Promise<RespuestaFirmante> {
-  const e = await enlaceVigente(token);
-  if (!e || !(ESTADOS_SELFIE as readonly string[]).includes(e.estado)) return { error: ENLACE_INVALIDO };
-  const reto = await retoUtilizable(e, x.retoId);
-  if (!reto) return { error: "El reto venció. Vuelve a empezar la selfie." };
-  if (!(x.mimeVideo in EXT_VIDEO_SELFIE)) return { error: "Formato de video no admitido." };
-  const ms = Math.round(Number(x.duracionMs));
-  if (!Number.isFinite(ms) || ms < 4000 || ms > 30_000) return { error: "El video debe durar entre 4 y 30 segundos." };
-
-  const rutaFoto = `${e.solicitudId}/selfie-${reto.id}.jpg`;
-  const rutaVideo = `${e.solicitudId}/reto-${reto.id}.${EXT_VIDEO_SELFIE[x.mimeVideo]}`;
-  const [foto, video] = await Promise.all([almacen.info("selfies", rutaFoto), almacen.info("videos", rutaVideo)]);
-  if (!foto || !video) return { error: "No encontramos tu selfie o tu video. Inténtalo de nuevo." };
-  if (foto.mime !== "image/jpeg" || foto.bytes < 10_000 || foto.bytes > 10 * 1024 * 1024) return { error: "La foto no es válida. Vuelve a intentarlo." };
-  if (video.mime !== x.mimeVideo || video.bytes < 30_000 || video.bytes > 50 * 1024 * 1024) return { error: "El video no es válido. Vuelve a intentarlo." };
-
-  let id = "";
-  try {
-    await bd().transaction(async (tx) => {
-      const [aprobada] = await tx.select({ id: verificacionFacial.id }).from(verificacionFacial)
-        .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), isNull(verificacionFacial.reemplazadaEn), eq(verificacionFacial.estado, "aprobada")));
-      if (aprobada) throw new Error("ya_aprobada");
-      await tx.update(verificacionFacial).set({ reemplazadaEn: new Date() })
-        .where(and(eq(verificacionFacial.solicitudId, e.solicitudId), isNull(verificacionFacial.reemplazadaEn)));
-      await tx.update(retoFacial).set({ usadoEn: new Date() }).where(eq(retoFacial.id, reto.id));
-      const [v] = await tx.insert(verificacionFacial).values({
-        solicitudId: e.solicitudId, retoId: reto.id, rutaFoto, fotoBytes: foto.bytes, rutaVideo, videoBytes: video.bytes, videoMime: x.mimeVideo, videoDuracionMs: ms,
-      }).returning({ id: verificacionFacial.id });
-      id = v!.id;
-      await registrarAuditoria(tx, { usuarioId: null, accion: "selfie_subida", solicitudId: e.solicitudId, detalle: { retoId: reto.id, videoMs: ms } });
-    });
-  } catch (err) {
-    if (err instanceof Error && err.message === "ya_aprobada") return { error: "Tu identidad ya fue verificada." };
-    console.error("confirmarSelfie falló:", err instanceof Error ? err.message : err);
-    return { error: "No se pudo guardar tu selfie. Inténtalo de nuevo." };
-  }
-  after(() => procesarComparacion(id).catch((err) => console.error("comparación anticipada falló:", err)));
-  await cerrarEnlaceSiCompleto(e.solicitudId, e.tokenId);
-  return { ok: true };
 }
