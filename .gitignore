@@ -11,3 +11,6 @@ coverage/
 
 # Documentos originales del abogado (no se suben al repositorio)
 docs/legal-fuentes/
+
+# Respaldos locales antes de migraciones destructivas (contienen datos personales)
+respaldos/

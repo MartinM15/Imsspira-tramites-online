@@ -17,6 +17,7 @@ const sql12 = leer("0012_motivo_cotejo.sql");
 const sql13 = leer("0013_evidencia_por_tramite.sql");
 const sql14 = leer("0014_es_prueba.sql");
 const sql15 = leer("0015_domicilio_en_foto.sql");
+const sql16 = leer("0016_quitar_domicilio_y_facial.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -592,5 +593,35 @@ describe("0014 y 0015: pruebas archivadas y domicilio en foto", () => {
     const ins = (ruta: string, sha: string | null) => db.query(`insert into comprobante_domicilio (solicitud_id, ruta, bytes, mime, sha256) values ($1,$2,50000,'image/jpeg',$3)`, [sol, ruta, sha]);
     await expect(ins(`${sol}/a.jpg`, "no-es-hash")).rejects.toThrow();
     await ins(`${sol}/b.jpg`, "a".repeat(64));
+  });
+});
+
+// La 0016 va al FINAL: borra tablas y columnas que las pruebas anteriores todavía ejercitan.
+describe("0016: quitar domicilio por campos y reconocimiento facial", () => {
+  beforeAll(async () => { await db.exec(sql16); });
+
+  const existe = async (consulta: string) => (await db.query(consulta)).rows.length > 0;
+
+  it("desaparecen las columnas de domicilio y se conservan las demás", async () => {
+    const cols = (await db.query<{ column_name: string }>(
+      `select column_name from information_schema.columns where table_name = 'datos_adicionales'`)).rows.map((r) => r.column_name);
+    for (const c of ["calle", "num_exterior", "num_interior", "colonia", "codigo_postal", "municipio", "entidad"]) expect(cols).not.toContain(c);
+    for (const c of ["beneficiario_nombre", "beneficiario_parentesco", "ref1_nombre", "ref1_telefono", "ref2_nombre", "ref2_telefono"]) expect(cols).toContain(c);
+  });
+  it("desaparecen las tablas de reconocimiento facial", async () => {
+    expect(await existe(`select 1 from information_schema.tables where table_name in ('reto_facial','verificacion_facial')`)).toBe(false);
+  });
+  it("los datos adicionales siguen guardándose y el bloqueo de trámite firmado sigue vivo", async () => {
+    const sol = await nuevaSolicitud();
+    await db.query(
+      `insert into datos_adicionales (solicitud_id, beneficiario_nombre, beneficiario_parentesco, ref1_nombre, ref1_telefono, ref2_nombre, ref2_telefono)
+       values ($1,'Ana Pérez','Esposa','Juan Ruiz','3323456789','Laura Díaz','3334567890')`, [sol]);
+    await db.query(`update datos_adicionales set beneficiario_nombre = 'Ana P. Ruiz' where solicitud_id = $1`, [sol]);
+    await db.query(`update solicitud set estado = 'firmada' where id = $1`, [sol]);
+    await expect(db.query(`update datos_adicionales set beneficiario_nombre = 'Otro' where solicitud_id = $1`, [sol])).rejects.toThrow(/firmado/);
+  });
+  it("el estado antiguo rostro_ok sigue existiendo para los trámites históricos", async () => {
+    const sol = await nuevaSolicitud();
+    await db.query(`update solicitud set estado = 'rostro_ok' where id = $1`, [sol]);
   });
 });

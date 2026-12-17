@@ -72,3 +72,9 @@ Para retomar el trabajo en otra herramienta (por ejemplo Claude Code en VS Code)
 ## 15-dic-2026 · Trámites de prueba
 - Casilla «Es un trámite de prueba» al crear, y botón «Marcar / Quitar marca de prueba» en el detalle del trámite (queda en auditoría).
 - Un trámite de prueba no cuenta para el aviso de CURP duplicado (ni lo dispara ni lo recibe). Los trámites reales siguen bloqueando CURP repetido. El NSS sigue sin compararse.
+
+## 16-dic-2026 · Limpieza técnica (migración 0016)
+- Eliminadas las columnas de domicilio por campos de `datos_adicionales` y las tablas `reto_facial` y `verificacion_facial` (el código desplegado ya no las usaba). Respaldo local previo (ignorado por git): `respaldos/0016-antes-de-quitar-domicilio-y-facial.json`.
+- Bucket `modelos` borrado de Supabase Storage (solo contenía los modelos `.onnx` de rostro).
+- Se conserva el valor `rostro_ok` del enum `estado_solicitud` (no se pueden quitar valores de un enum sin recrearlo y hay trámites históricos).
+- Pendiente de decisión: bucket `selfies` (2 fotos de pruebas) y 2 videos del reto facial en `videos`; son datos biométricos sin uso. El respaldo guarda sus rutas.
