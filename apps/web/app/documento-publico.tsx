@@ -30,7 +30,7 @@ function agrupar(bloques: string[]): Bloque[] {
 /** Página pública de un documento legal (aviso de privacidad, términos). El texto sale solo de config/legal.json. */
 export function DocumentoPublico({ doc }: { doc: Documento }) {
   return (
-    <main className="mx-auto max-w-2xl p-6 text-justify hyphens-auto">
+    <main className="mx-auto max-w-3xl p-6 text-justify hyphens-auto">
       {esBorrador(configLegal) && (
         <p role="status" className="mb-4 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           <strong>Versión de prueba:</strong> los textos legales están en revisión.
