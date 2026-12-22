@@ -152,6 +152,7 @@ export const consentimiento = pgTable("consentimiento", {
   tokenId: uuid("token_id").notNull().unique().references(() => tokenEnlace.id),
   configLegalVersion: text("config_legal_version").notNull(),
   aceptaDatosSensibles: boolean("acepta_datos_sensibles").notNull(),
+  aceptaTerminos: boolean("acepta_terminos").notNull().default(false),
   aceptadoEn: fecha("aceptado_en").notNull().defaultNow(),
   ip: text("ip"),
   userAgent: text("user_agent"),

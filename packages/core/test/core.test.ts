@@ -62,7 +62,7 @@ describe("configuración legal y honorarios", () => {
   });
   it("carga los valores definidos por el negocio (9-dic-2026)", () => {
     expect(cfg.interes_moratorio).toMatchObject({ aplica: true, tasa_porcentaje: 10, periodicidad: "diaria" });
-    expect(cfg.penalizacion_cancelacion).toEqual({ aplica: true, tipo: "monto_fijo", valor: 1500 });
+    expect(cfg.penalizacion_cancelacion).toEqual({ aplica: true, tipo: "monto_fijo", valor: 3000 });
     expect(cfg.garantia_cobro.usa_pagare).toBe(true);
     expect(cfg.garantia_cobro.texto_ejecucion).toMatch(/pagaré/);
   });
@@ -181,9 +181,34 @@ describe("cuenta de depósito en el contrato", () => {
   });
 });
 
-describe("aviso de privacidad (consentimiento)", () => {
-  it("el texto de la casilla sale del JSON y menciona los datos biométricos", () => {
-    const cfg = cargarConfigLegal(json);
-    expect(cfg.aviso_privacidad.texto_consentimiento).toMatch(/biométricos/);
+describe("aviso de privacidad y términos (casillas y documentos públicos)", () => {
+  const cfg = cargarConfigLegal(json);
+  it("la casilla del aviso empieza con «He leído y autorizo…», termina en «Aviso de Privacidad» y no menciona el destino en EE. UU.", () => {
+    const t = cfg.aviso_privacidad.texto_consentimiento;
+    expect(t).toMatch(/^He leído y autorizo a IMSSPIRA/);
+    expect(t).toMatch(/biométricos/);
+    expect(t).toMatch(/Aviso de Privacidad\.$/);
+    expect(t).not.toMatch(/Estados Unidos/i);
+  });
+  it("hay una casilla propia para los Términos y Condiciones", () => {
+    expect(cfg.terminos_condiciones.texto_aceptacion).toMatch(/Términos y Condiciones/);
+  });
+  it.each([["aviso", () => cfg.aviso_privacidad.documento, 9], ["términos", () => cfg.terminos_condiciones.documento, 13]] as const)(
+    "el documento de %s tiene sus secciones numeradas en orden", (_n, doc, total) => {
+      const secs = doc().secciones;
+      expect(secs).toHaveLength(total);
+      secs.forEach((s, i) => expect(s.titulo.startsWith(`${i + 1}. `)).toBe(true));
+    });
+  it("la tabla de honorarios de los Términos coincide con la configurada", () => {
+    const filas = cfg.terminos_condiciones.documento.secciones.flatMap((s) => s.bloques).filter((b) => b.startsWith("| ")).slice(1);
+    const montos = filas.map((f) => Number(f.split(" | ")[1]!.replace(/[$,]/g, "")));
+    const config = cfg.tabla_honorarios.map((t) => t.honorarios).sort((x, y) => y - x);
+    expect(montos).toEqual(config);
+  });
+  it("el correo de contacto es el mismo en la empresa, el aviso y los términos", () => {
+    const correo = cfg.empresa.correo_contacto;
+    const texto = (d: { secciones: { bloques: string[] }[] }) => d.secciones.flatMap((s) => s.bloques).join("\n");
+    expect(texto(cfg.aviso_privacidad.documento)).toContain(correo);
+    expect(texto(cfg.terminos_condiciones.documento)).toContain(correo);
   });
 });

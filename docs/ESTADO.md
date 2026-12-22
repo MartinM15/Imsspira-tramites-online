@@ -78,3 +78,15 @@ Para retomar el trabajo en otra herramienta (por ejemplo Claude Code en VS Code)
 - Bucket `modelos` borrado de Supabase Storage (solo contenía los modelos `.onnx` de rostro).
 - Se conserva el valor `rostro_ok` del enum `estado_solicitud` (no se pueden quitar valores de un enum sin recrearlo y hay trámites históricos).
 - Pendiente de decisión: bucket `selfies` (2 fotos de pruebas) y 2 videos del reto facial en `videos`; son datos biométricos sin uso. El respaldo guarda sus rutas.
+
+## 22-dic-2026 · Código de un solo uso por correo (olvidé mi contraseña)
+- En `/admin/login`, enlace «¿Olvidaste tu contraseña? Entra con un código enviado a tu correo» (`pedirCodigo` / `verificarCodigo` en `app/admin/acciones.ts`). Solo sustituye a la contraseña: después sigue el MFA (TOTP). No crea cuentas; la respuesta es la misma exista o no el correo.
+- Requiere en Supabase: plantilla «Magic Link» con `{{ .Token }}` y SMTP propio (el integrado solo envía a miembros del equipo y con límite muy bajo).
+- Script de administrador alterno: `packages/db/scripts/restablecer-contrasena.mjs <correo> [--quitar-mfa]`.
+
+## 22-dic-2026 · Casillas de Aviso y Términos, páginas públicas, pagaré
+- Consentimiento con dos casillas (aviso de privacidad y Términos y Condiciones), cada una con enlace; se guardan ambas (`consentimiento.acepta_terminos`, migración 0017) y las versiones en la auditoría. Se quitó de la casilla la mención de servidores en EE. UU. (va en el aviso y los Términos) y del contrato.
+- Páginas públicas `/aviso-de-privacidad` y `/terminos-y-condiciones`: el texto sale de `config/legal.json` (`aviso_privacidad.documento`, `terminos_condiciones.documento`). Fecha de ambos documentos: 31 de diciembre de 2027 (a petición del negocio). Texto justificado en el flujo del firmante.
+- El Compromiso se redactó como **pagaré** (art. 170 LGTOC: mención, promesa incondicional «a la vista», suma en número y letra, beneficiario, lugar y fecha de suscripción, firma electrónica). **Pendiente del abogado:** validar la redacción, la condición de pago (incondicional vs. «al recibir el retiro») y la ejecutividad con firma electrónica.
+- Términos 7.2 actualizado el 22-dic-2026 con el PDF nuevo del abogado: «penalización equivalente a la pena convencional pactada en el contrato». Pendiente con él: 8.2 («gastos de gestión generados») y que en su PDF corrija «equivalente la» por «equivalente a la».
+- 22-dic-2026: el abogado actualizó la pena convencional a **$3,000** (contrato, exclusividad y cancelación); `penalizacion_cancelacion.valor = 3000`. La errata «mpenas» de Términos 7.2 ya estaba corregida en el texto publicado («y penas»); falta que él la corrija en su PDF.

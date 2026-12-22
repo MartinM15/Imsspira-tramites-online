@@ -252,7 +252,7 @@ Los valores que el abogado debe definir viven en `config/legal.json`, validado c
   "penalizacion_cancelacion": {
     "aplica": true,
     "tipo": "monto_fijo",
-    "valor": 1500
+    "valor": 3000
   },
   "proteccion_datos": {
     "ley": "Ley Federal de Protección de Datos Personales en Posesión de los Particulares"
@@ -286,7 +286,7 @@ Reglas:
 1. **Interés moratorio de 10% diario (cláusula segunda):** el negocio decidió (9-dic-2026) mantener **10% diario** → `interes_moratorio`. Riesgo de usura: el abogado debe validarlo y definir el **tope anual** (`tope_porcentaje_anual`, aún `null`).
 2. **Cláusula tercera:** cita una ley estatal de sujetos obligados; corresponde la ley federal de particulares. Verificar los artículos citados en el aviso contra la versión vigente → parámetro `proteccion_datos.ley`.
 3. **"Ejecución y embargo" y pagaré:** el negocio decidió (9-dic-2026) que **el pagaré se genera al aceptar con la firma digital** y que la leyenda lo dice → `garantia_cobro` (texto propuesto, por revisar). El abogado debe confirmar que la firma digital basta para un pagaré (los títulos de crédito tienen requisitos formales) y qué elementos debe llevar el documento.
-4. **Penalización por cancelación** (cláusulas primera y sexta.4): el negocio decidió (9-dic-2026) un **monto fijo de $1,500** → `penalizacion_cancelacion`; por validar.
+4. **Penalización por cancelación** (cláusulas primera y sexta.4): el negocio decidió (9-dic-2026) un **monto fijo de $1,500** (el 22-dic-2026 el abogado lo subió a **$3,000**) → `penalizacion_cancelacion`; por validar.
 5. **Aviso de privacidad:** incluir datos de terceros (beneficiario y referencias) y la contraseña de AFORE; unificar fecha (archivo dice 09/11/2026, texto 11/11/2026); alinear con el video de aceptación y la retención.
 6. **Contraseña de AFORE:** confirmar que guardarla no contraviene los términos de las AFORE ni la normativa, y definir su retención.
 7. **Valor probatorio** de firma + biometría + video; evaluar sello de tiempo (NOM-151) si se requiere.

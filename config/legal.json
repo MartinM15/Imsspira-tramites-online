@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-15b-borrador",
+  "version": "2026-12-22-borrador",
   "vigente_desde": "2026-12-09",
   "revisado_por_abogado": false,
   "empresa": {
@@ -8,7 +8,7 @@
     "estado": "Jalisco",
     "rfc": "IAG260123HG0",
     "domicilio": "Calle Nicolás Romero No. 1555, Interior 5-A, Colonia Niños Héroes, C.P. 44260, Guadalajara, Jalisco",
-    "correo_contacto": "imsspira.rramites@gmail.com"
+    "correo_contacto": "imsspira.tramites@gmail.com"
   },
   "pago_honorarios": {
     "momento": "mismo_dia_de_recepcion",
@@ -26,12 +26,138 @@
   "penalizacion_cancelacion": {
     "aplica": true,
     "tipo": "monto_fijo",
-    "valor": 1500
+    "valor": 3000
   },
   "aviso_privacidad": {
-    "version": "borrador-2026-11",
+    "version": "2027-12-31",
     "url": null,
-    "texto_consentimiento": "Autorizo a IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. a tratar mis datos personales y datos sensibles, incluidos mis datos biométricos (imagen de mi rostro y video), para verificar mi identidad y formalizar y firmar mis documentos, conforme a su aviso de privacidad. Entiendo que mis datos pueden almacenarse y procesarse en servidores ubicados en los Estados Unidos de América, operados por proveedores de infraestructura que actúan por cuenta de IMSSPIRA."
+    "texto_consentimiento": "He leído y autorizo a IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. a tratar mis datos personales y datos sensibles, incluidos mis datos biométricos (imagen de mi rostro y video), para verificar mi identidad y formalizar y firmar mis documentos, conforme a su Aviso de Privacidad.",
+    "documento": {
+      "titulo": "AVISO DE PRIVACIDAD INTEGRAL",
+      "encabezado": [
+        "IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V.",
+        "Aplicación móvil y plataforma web",
+        "Fecha de última actualización: 31 de diciembre de 2027"
+      ],
+      "secciones": [
+        {
+          "titulo": "1. Identidad y Domicilio del Responsable",
+          "bloques": [
+            "IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. (en adelante, “IMSSPIRA”), con Registro Federal de Contribuyentes IAG260123HG0, y domicilio fiscal en Calle Nicolás Romero No. 1555, Interior 5-A, Colonia Niños Héroes, C.P. 44260, Guadalajara, Jalisco, México, es responsable del tratamiento de los datos personales que usted nos proporcione a través de nuestra Aplicación móvil y plataforma web."
+          ]
+        },
+        {
+          "titulo": "2. Datos Personales que Recabamos",
+          "bloques": [
+            "Para cumplir con las finalidades descritas en este aviso, IMSSPIRA recabará las siguientes categorías de datos personales:",
+            "a) Datos de identificación:",
+            "- Nombre completo, CURP, RFC, fecha de nacimiento.",
+            "- Imagen de su Identificación Oficial vigente (INE o Pasaporte).",
+            "b) Datos de contacto:",
+            "- Número(s) telefónico(s) y correo electrónico.",
+            "c) Datos laborales y de seguridad social:",
+            "- Número de Seguridad Social (NSS).",
+            "- Historial de semanas cotizadas ante el IMSS.",
+            "d) Datos patrimoniales o financieros:",
+            "- Información bancaria necesaria para la dispersión de fondos por parte de la AFORE y para el pago de honorarios (CLABE interbancaria, número de cuenta).",
+            "e) Datos personales sensibles (requieren consentimiento expreso por escrito):",
+            "- Datos biométricos: Imagen de su rostro (selfie), voz y video de manifestación de voluntad, capturados a través de la Aplicación. Estos datos son utilizados exclusivamente para verificar su identidad de manera inequívoca y autenticar su consentimiento para la contratación del servicio y la suscripción de obligaciones de pago.",
+            "- Datos de salud y seguridad social: Información derivada de su estado de seguridad social y trámites ante el IMSS e INFONAVIT que pudiera revelar condiciones laborales especiales o aspectos de salud."
+          ]
+        },
+        {
+          "titulo": "3. Finalidades del Tratamiento",
+          "bloques": [
+            "Sus datos personales serán tratados para las siguientes finalidades:",
+            "Finalidades Primarias (necesarias para la relación jurídica y el servicio contratado):",
+            "1. Gestión y trámite del Retiro por Desempleo: Realizar las gestiones necesarias ante la AFORE correspondiente para procesar su solicitud de retiro.",
+            "2. Autenticación de identidad y validez contractual: Utilizar su video/selfie y datos biométricos para verificar su identidad y validar su manifestación de voluntad para la suscripción del contrato de prestación de servicios y el pagaré correspondiente. Estos elementos podrán ser utilizados como prueba en caso de incumplimiento de pago.",
+            "3. Cumplimiento de obligaciones legales y contractuales: Derivadas de la prestación de nuestros servicios de asesoría y gestoría.",
+            "4. Contacto y seguimiento: Comunicarnos con usted para dar seguimiento a su trámite y gestiones.",
+            "5. Integración, mantenimiento y destino de resguardo de su expediente: Para la adecuada administración de su caso sus datos podrían almacenarse en servidores ubicados en los Estados Unidos de América, operados por proveedores de infraestructura que actúan por cuenta de IMSSPIRA.",
+            "6. Cobro de honorarios: Gestionar el pago de los honorarios devengados por nuestros servicios, incluyendo la ejecución de las garantías otorgadas (pagaré) y, en su caso, la transferencia de datos a despachos de cobranza o autoridades judiciales para el ejercicio de acciones legales.",
+            "Finalidades Secundarias (no necesarias para la relación jurídica, pero que nos permiten mejorar nuestro servicio):",
+            "1. Envío de información sobre nuevos servicios, promociones y beneficios.",
+            "2. Realización de encuestas de satisfacción y evaluaciones de calidad.",
+            "3. Invitaciones a eventos relacionados con nuestros servicios.",
+            "Usted puede manifestar su negativa al tratamiento de sus datos para las finalidades secundarias enviando un correo electrónico a la dirección señalada en el apartado 5 de este aviso, o marcando la casilla de oposición que se le presentará al momento de recabar sus datos. Su negativa no será motivo para negarle el servicio."
+          ]
+        },
+        {
+          "titulo": "4. Transferencias de Datos Personales",
+          "bloques": [
+            "Sus datos personales podrán ser transferidos y tratados dentro y fuera del país, así como ser resguardados en los Estados Unidos de América por personas distintas a IMSSPIRA, sin embargo, únicamente para su resguardo, comprendiendo que su uso es exclusivamente para las finalidades primarias antes señaladas, conforme a lo siguiente:",
+            "a) Transferencias que no requieren su consentimiento (conforme al artículo 37 de la LFPDPPP):",
+            "- Instituciones públicas: IMSS, INFONAVIT, AFORES y Secretaría del Trabajo, para la gestión y ejecución de los trámites solicitados.",
+            "- Autoridades gubernamentales: Cuando exista un requerimiento legal, fiscal o judicial debidamente fundado y motivado.",
+            "- Proveedores de servicios necesarios para la gestión: Empresas de mensajería, sistemas informáticos y plataformas tecnológicas que actúan como encargados y están obligados contractualmente a mantener la confidencialidad de sus datos.",
+            "b) Transferencias que requieren su consentimiento expreso (que usted otorga al aceptar este aviso):",
+            "- Despachos legales y de cobranza: Para la gestión extrajudicial o judicial del cobro de honorarios en caso de incumplimiento de pago por parte del cliente.",
+            "- Autoridades judiciales: Cuando sea necesario para el ejercicio de acciones legales derivadas del incumplimiento de la obligación de pago (juicio ejecutivo mercantil).",
+            "No se realizarán transferencias de sus datos personales para fines mercadotécnicos, publicitarios o de prospección comercial sin su consentimiento expreso."
+          ]
+        },
+        {
+          "titulo": "5. Medios para Ejercer los Derechos ARCO y Revocación del Consentimiento",
+          "bloques": [
+            "Usted tiene derecho a:",
+            "- Acceder a sus datos personales que poseemos y a los detalles de su tratamiento.",
+            "- Rectificar sus datos si son inexactos, incompletos o desactualizados.",
+            "- Cancelar el uso de sus datos cuando considere que no se requieren para las finalidades señaladas, estén siendo utilizados para fines no consentidos o haya finalizado la relación de servicios.",
+            "- Oponerse al tratamiento de sus datos para fines específicos, incluyendo el derecho a oponerse a tratamientos automatizados que puedan afectar sus derechos o intereses.",
+            "Para ejercer cualquiera de estos Derechos ARCO, o para revocar el consentimiento otorgado, debe presentar una solicitud mediante:",
+            "- Correo electrónico: imsspira.tramites@gmail.com",
+            "- Escrito presentado en nuestro domicilio: Calle Nicolás Romero No. 1555, Int. 5-A, Col. Niños Héroes, C.P. 44260, Guadalajara, Jalisco.",
+            "La solicitud deberá contener:",
+            "a) Su nombre completo y datos de contacto.",
+            "b) Documentos que acrediten su identidad (copia de INE) y, en su caso, la representación legal.",
+            "c) Descripción clara y precisa de los datos respecto de los cuales busca ejercer algún derecho.",
+            "d) Cualquier otro elemento o documento que facilite la localización de sus datos.",
+            "Plazo de respuesta: Responderemos a su solicitud en un plazo máximo de 20 días hábiles desde su recepción. La respuesta se comunicará al correo electrónico que designe en la solicitud.",
+            "Conservación de datos: Conservaremos sus datos personales durante el tiempo necesario para cumplir con las finalidades descritas y las obligaciones legales derivadas de nuestra relación, y posteriormente por un plazo de 5 (cinco) años para atender posibles responsabilidades jurídicas derivadas de la prestación de servicios y la ejecución de garantías.",
+            "Autoridad garante: Si usted considera que su solicitud de ejercicio de derechos ARCO no fue atendida debidamente, o presume una violación a su derecho a la protección de datos personales, puede acudir ante la Secretaría Anticorrupción y Buen Gobierno (autoridad que asumió las funciones del extinto INAI) para iniciar el procedimiento de protección de derechos correspondiente."
+          ]
+        },
+        {
+          "titulo": "6. Medidas de Seguridad para la Protección de sus Datos",
+          "bloques": [
+            "IMSSPIRA implementa y mantiene medidas de seguridad administrativas, técnicas y físicas proporcionales a la sensibilidad de los datos que tratamos, destinadas a proteger sus datos personales contra daño, pérdida, alteración, destrucción o uso, acceso o tratamiento no autorizados.",
+            "Para sus datos personales sensibles (biométricos y de seguridad social), se han implementado medidas de seguridad reforzadas, que incluyen:",
+            "- Cifrado de los archivos de video y selfie tanto en tránsito como en reposo.",
+            "- Acceso restringido a los datos biométricos únicamente al personal estrictamente necesario para la autenticación y validación contractual.",
+            "- Almacenamiento seguro de los archivos con controles de integridad para prevenir alteraciones.",
+            "- Destrucción segura de los datos biométricos una vez cumplida la finalidad de autenticación, salvo que deban conservarse para el ejercicio de acciones legales derivadas del incumplimiento de pago."
+          ]
+        },
+        {
+          "titulo": "7. Uso de Tecnologías de Rastreo",
+          "bloques": [
+            "Le informamos que nuestra Aplicación móvil y página de internet utilizan cookies, SDKs y otras tecnologías de rastreo para mejorar su experiencia de usuario y con fines estadísticos. Los datos personales que recaban estas tecnologías no se utilizan para identificarle personalmente.",
+            "Usted puede deshabilitar el uso de cookies y tecnologías de rastreo a través de la configuración de su dispositivo móvil o navegador. Sin embargo, tenga en cuenta que deshabilitar estas tecnologías podría afectar la funcionalidad de la Aplicación."
+          ]
+        },
+        {
+          "titulo": "8. Consentimiento",
+          "bloques": [
+            "Para el tratamiento de sus datos personales para las finalidades primarias descritas en el apartado 3, así como para las transferencias señaladas en el apartado 4(b), usted otorga su consentimiento al marcar la casilla de aceptación de este Aviso de Privacidad al momento de registrarse en la Aplicación.",
+            "Para el tratamiento de sus datos personales sensibles (biométricos y de seguridad social), así como para el tratamiento de sus datos patrimoniales o financieros, usted otorga su consentimiento expreso y por escrito mediante:",
+            "1. La captura del video o selfie en el que manifiesta su nombre completo y su voluntad de obligarse al pago de honorarios.",
+            "2. La marcación de la casilla específica de consentimiento expreso para datos sensibles que se le presentará en la Aplicación.",
+            "Usted reconoce que el video, la selfie y los registros electrónicos de aceptación constituyen prueba plena de su consentimiento y manifestación de voluntad, en términos de los artículos 89 y 97 del Código de Comercio."
+          ]
+        },
+        {
+          "titulo": "9. Cambios al Aviso de Privacidad",
+          "bloques": [
+            "IMSSPIRA se reserva el derecho de efectuar en cualquier momento modificaciones o actualizaciones al presente aviso, derivadas de cambios en nuestra legislación, políticas internas o nuevos requerimientos para la prestación de nuestros servicios. Le notificaremos cualquier cambio mediante:",
+            "- Publicación de la versión actualizada en nuestra Aplicación móvil y sitio web.",
+            "- Comunicación por correo electrónico a la dirección que nos haya proporcionado.",
+            "- Aviso destacado en la Aplicación al momento de su inicio de sesión.",
+            "Para cambios sustanciales que requieran su consentimiento nuevamente, se lo solicitaremos de manera expresa antes de aplicar dichos cambios."
+          ]
+        }
+      ]
+    }
   },
   "proteccion_datos": {
     "ley": "Ley Federal de Protección de Datos Personales en Posesión de los Particulares"
@@ -105,7 +231,7 @@
         },
         {
           "titulo": "Protección de datos personales.",
-          "texto": "EL CLIENTE autoriza a IMSSPIRA a tratar sus datos personales, incluidos los sensibles y los biométricos (imagen de su rostro y video), para verificar su identidad y formalizar este contrato, conforme a la {{LEY_DATOS}} y al aviso de privacidad que se le dio a conocer. EL CLIENTE entiende que sus datos pueden almacenarse y procesarse en servidores ubicados en los Estados Unidos de América, operados por proveedores de infraestructura que actúan por cuenta de IMSSPIRA."
+          "texto": "EL CLIENTE autoriza a IMSSPIRA a tratar sus datos personales, incluidos los sensibles y los biométricos (imagen de su rostro y video), para verificar su identidad y formalizar este contrato, conforme a la {{LEY_DATOS}} y al aviso de privacidad que se le dio a conocer."
         },
         {
           "titulo": "Obligaciones de EL CLIENTE.",
@@ -141,7 +267,7 @@
       }
     },
     "compromiso": {
-      "titulo": "COMPROMISO Y HONORARIOS",
+      "titulo": "COMPROMISO Y HONORARIOS · PAGARÉ",
       "preambulo": "Yo, {{NOMBRE}}, con CURP {{CURP}} y NSS {{NSS}}, afiliado a la AFORE {{AFORE}}, con un saldo de {{SALDO}} ({{SALDO_LETRA}}), me comprometo con {{RAZON_SOCIAL}} a lo siguiente:",
       "clausulas": [
         {
@@ -178,9 +304,9 @@
           "texto": "En caso de incumplimiento pagaré intereses moratorios a razón de {{INTERES}}."
         },
         {
-          "titulo": "Garantía de cobro.",
+          "titulo": "Pagaré.",
           "solo_si": "pagare",
-          "texto": "{{GARANTIA}}"
+          "texto": "Debo y me obligo a pagar incondicionalmente, a la vista, a la orden de {{RAZON_SOCIAL}}, con domicilio en {{DOMICILIO_EMPRESA}}, la cantidad de {{HONORARIOS}} ({{HONORARIOS_LETRA}}), pagadera en {{CIUDAD}}, {{ESTADO}}, en el domicilio del beneficiario o mediante depósito a la cuenta que éste indique. Este pagaré se suscribe en {{CIUDAD}}, {{ESTADO}}, el {{FECHA}}. El beneficiario lo presentará para su pago {{MOMENTO_PAGO}} y, si no se paga, causará los intereses moratorios pactados. Al aceptar mediante mi firma electrónica reconozco que este documento es un pagaré a mi cargo, que dicha firma tiene plena validez para obligarme en sus términos y que constituye título ejecutivo en términos del artículo 170 de la Ley General de Títulos y Operaciones de Crédito."
         }
       ],
       "cierre": "Reconozco que he leído este compromiso y que el monto de los honorarios fue calculado con el saldo indicado. El presente compromiso se firma de manera voluntaria. En caso de incumplimiento de cualquiera de las cláusulas aquí establecidas, la empresa podrá aplicar las medidas administrativas y/o penalizaciones correspondientes."
@@ -208,5 +334,127 @@
     ],
     "casilla": "He leído y acepto pagar la cantidad indicada en los términos anteriores.",
     "frase_video": "Yo, {{NOMBRE}}, soy conocedor de los servicios que contraté y me comprometo al pago de honorarios acordados en el tiempo y forma acordados."
+  },
+  "terminos_condiciones": {
+    "version": "2027-12-31",
+    "texto_aceptacion": "He leído y acepto los Términos y Condiciones de Uso de la aplicación.",
+    "documento": {
+      "titulo": "TÉRMINOS Y CONDICIONES DE USO DE LAS PLATAFORMAS DIGITALES",
+      "encabezado": [
+        "TÉRMINOS Y CONDICIONES DE USO DE LAS PLATAFORMAS DIGITALES",
+        "Fecha de última actualización: 31 de diciembre de 2027"
+      ],
+      "secciones": [
+        {
+          "titulo": "1. Identificación del Proveedor",
+          "bloques": [
+            "Los presentes Términos y Condiciones (en adelante, “los Términos”) regulan el acceso y uso de la aplicación móvil y plataforma web de IMSSPIRA ASESORÍA Y GESTIÓN INTEGRAL, S.A. DE C.V. (en adelante, “IMSSPIRA”), con RFC IAG260123HG0 y domicilio en Calle Nicolás Romero No. 1555, Interior 5-A, Colonia Niños Héroes, C.P. 44260, Guadalajara, Jalisco, así como la contratación de los servicios de asesoría y gestoría que se ofrecen."
+          ]
+        },
+        {
+          "titulo": "2. Aceptación y Capacidad Legal",
+          "bloques": [
+            "El uso de la Aplicación y la contratación de los servicios implica la aceptación plena, expresa e incondicional de estos Términos. Usted declara ser mayor de edad (18 años cumplidos) y tener la capacidad legal para contratar y obligarse, conforme al Código Civil Federal. Si no está de acuerdo con estos Términos, deberá abstenerse de utilizar la Aplicación.",
+            "La aceptación electrónica mediante la marcación de la casilla correspondiente tiene la misma validez que una firma autógrafa, en términos de los artículos 89 y 97 del Código de Comercio."
+          ]
+        },
+        {
+          "titulo": "3. Naturaleza del Servicio y Reconocimiento de Gratuidad del Trámite",
+          "bloques": [
+            "3.1. IMSSPIRA presta servicios de asesoría, gestoría y acompañamiento profesional para la obtención del Retiro por Desempleo ante la Administración de Fondos para el Retiro (AFORE) correspondiente.",
+            "3.2. Usted reconoce y acepta expresamente que el trámite de Retiro por Desempleo es, por disposición legal, un derecho gratuito para todos los trabajadores. En consecuencia, el pago que usted realiza a IMSSPIRA corresponde exclusivamente a la contraprestación por los servicios de asesoría y gestión brindados por la empresa, y no al trámite en sí mismo.",
+            "3.3. IMSSPIRA no garantiza un resultado específico, ya que la aprobación y dispersión de los fondos depende exclusivamente de la resolución que emita la AFORE y del cumplimiento de los requisitos legales por parte del usuario (semanas cotizadas, no haber realizado el retiro en los últimos cinco años, encontrarse dado de baja en el IMSS)."
+          ]
+        },
+        {
+          "titulo": "4. Manifestación de Voluntad y Validez del Consentimiento",
+          "bloques": [
+            "Para que el contrato de prestación de servicios y la obligación de pago de honorarios sean válidos y exigibles, usted se obliga a realizar DOS (2) ACTOS CONCURRENTES dentro de la Aplicación:",
+            "a) Captura de Video o Selfie de Manifestación de Voluntad: Grabar un video o tomarse una fotografía en la que manifieste verbalmente la leyenda: “Yo [Nombre Completo] soy conocedor de los servicios que contraté y me comprometo al pago de honorarios acordados en el tiempo y forma acordados.”",
+            "b) Aceptación Electrónica: Marcar el recuadro de “Acepto los Términos y Condiciones” y “Acepto el Aviso de Privacidad”.",
+            "Ambos actos, en su conjunto, constituyen su manifestación de voluntad inequívoca y el consentimiento expreso para todos los efectos legales a que haya lugar, incluyendo la validez del pagaré que se genere en el sistema. Usted acepta que los Mensajes de Datos (video, selfie, registros de aceptación electrónica y sellos de tiempo) son prueba plena de su voluntad, conforme a los artículos 89 y 97 del Código de Comercio."
+          ]
+        },
+        {
+          "titulo": "5. Honorarios y Obligación de Pago",
+          "bloques": [
+            "5.1. Usted se obliga a pagar a IMSSPIRA la cantidad que resulte de la tabla de honorarios vigente, la cual se calcula con base en el monto total del retiro que reciba, conforme a lo siguiente:",
+            "| Monto del Retiro | Honorarios",
+            "| Mayor a $30,000.00 | $9,000.00",
+            "| De $25,000.00 a $29,999.99 | $8,000.00",
+            "| De $20,000.00 a $24,999.99 | $7,000.00",
+            "| De $15,000.00 a $19,999.99 | $6,000.00",
+            "| De $10,000.00 a $14,999.99 | $5,000.00",
+            "| Menor a $9,999.99 | $4,000.00",
+            "5.2. La obligación de pago se hace exigible en el momento exacto en que usted reciba el depósito del retiro por desempleo en la cuenta bancaria que haya designado. El pago deberá realizarse el mismo día en que reciba los fondos, o a más tardar el día hábil siguiente.",
+            "5.3. Consecuencias del Incumplimiento: Si usted no paga en el plazo señalado, se hará exigible el Pagaré que haya suscrito electrónicamente, generándose los intereses moratorios pactados en el contrato de prestación de servicios, y IMSSPIRA podrá iniciar las acciones legales correspondientes, incluyendo el Juicio Ejecutivo Mercantil."
+          ]
+        },
+        {
+          "titulo": "6. Pagaré y Título Ejecutivo",
+          "bloques": [
+            "6.1. Como garantía del cumplimiento de su obligación de pago, usted se obliga a suscribir un pagaré a favor de IMSSPIRA por el monto de los honorarios acordados. Dicho pagaré será generado electrónicamente y firmado mediante su aceptación en la Aplicación, y contendrá los requisitos del artículo 170 de la Ley General de Títulos y Operaciones de Crédito.",
+            "6.2. Usted reconoce que el pagaré constituye un título ejecutivo y que, en caso de incumplimiento, IMSSPIRA podrá ejercer la acción cambiaria correspondiente sin necesidad de juicio declarativo, con base en el artículo 170 de la LGTOC y las disposiciones del Código de Comercio aplicables."
+          ]
+        },
+        {
+          "titulo": "7. Prohibición de Cancelación y Penalización",
+          "bloques": [
+            "7.1. Una vez que el trámite ha sido ingresado ante la AFORE, usted no podrá cancelarlo. Nuestras gestiones inician desde el día de la firma del contrato, por lo que la cancelación genera gastos operativos ya devengados.",
+            "7.2. Si usted obstaculiza el trámite o realiza actos contrarios al mismo (como darse de alta nuevamente en el IMSS, iniciar el trámite con otro despacho, o modificar los datos proporcionados), IMSSPIRA podrá reclamar una penalización equivalente a la pena convencional pactada en el contrato de prestación de servicios, la cual está determinada de conformidad al mismo instrumento mencionado con “IMSSPIRA”.",
+            "7.3. Lo anterior es sin perjuicio de las acciones legales que IMSSPIRA pueda ejercer por el incumplimiento del contrato."
+          ]
+        },
+        {
+          "titulo": "8. Responsabilidad Limitada",
+          "bloques": [
+            "8.1. IMSSPIRA se compromete a realizar las gestiones necesarias para el éxito del trámite, empleando la diligencia debida. Sin embargo, no garantiza un resultado específico, ya que este depende de la resolución final de la AFORE y del cumplimiento de los requisitos legales por parte del usuario.",
+            "8.2. En caso de que la AFORE rechace el trámite por causas imputables al cliente (datos falsos, requisitos no cumplidos, información incompleta), IMSSPIRA no será responsable, pero se reserva el derecho de cobrar los gastos de gestión generados.",
+            "8.3. IMSSPIRA no será responsable por retrasos imputables a la AFORE, al IMSS o a cualquier autoridad administrativa."
+          ]
+        },
+        {
+          "titulo": "9. Protección de Datos Personales",
+          "bloques": [
+            "El tratamiento de sus datos personales se rige por el Aviso de Privacidad Integral disponible en la Aplicación, el cual forma parte integrante de estos Términos. Usted declara haber leído y comprendido dicho Aviso, y otorga su consentimiento expreso para el tratamiento de sus datos biométricos (video/selfie) y patrimoniales, en los términos ahí descritos."
+          ]
+        },
+        {
+          "titulo": "10. Cláusulas Nulas y Derechos del Consumidor",
+          "bloques": [
+            "10.1. De conformidad con la Ley Federal de Protección al Consumidor (LFPC), no se considerarán válidas aquellas cláusulas que:",
+            "- Renuncien a los términos y condiciones ofrecidos o convenidos.",
+            "- Permitan la modificación unilateral del contrato sin informarle y sin darle opción de no aceptarla.",
+            "- Impongan la jurisdicción en un lugar lejano que le impida o dificulte defender sus derechos.",
+            "10.2. Usted conserva en todo momento el derecho de acudir ante la Procuraduría Federal del Consumidor (PROFECO) para presentar cualquier queja o reclamación relacionada con estos Términos o con la prestación del servicio."
+          ]
+        },
+        {
+          "titulo": "11. Jurisdicción y Ley Aplicable",
+          "bloques": [
+            "11.1. Estos Términos se rigen por las leyes de los Estados Unidos Mexicanos.",
+            "11.2. Para la interpretación y cumplimiento de estos Términos, las partes se someten a la jurisdicción de los Tribunales competentes del Primer Partido Judicial del Estado de Jalisco, con sede en Guadalajara, Jalisco, renunciando a cualquier otro fuero que pudiera corresponderles por razón de su domicilio presente o futuro.",
+            "11.3. Lo anterior es sin perjuicio del derecho del consumidor de acudir ante la PROFECO para la conciliación correspondiente, la cual no constituye un requisito de procedibilidad ni excluye la vía jurisdiccional."
+          ]
+        },
+        {
+          "titulo": "12. Modificaciones a los Términos",
+          "bloques": [
+            "IMSSPIRA se reserva el derecho de modificar estos Términos en cualquier momento. Las modificaciones serán notificadas mediante:",
+            "- Publicación de la versión actualizada en la Aplicación.",
+            "- Correo electrónico a la dirección que usted haya proporcionado.",
+            "Para cambios sustanciales que afecten sus derechos, se le solicitará que acepte nuevamente los Términos antes de continuar utilizando el servicio. Si usted no está de acuerdo con las modificaciones, podrá abstenerse de utilizar la Aplicación."
+          ]
+        },
+        {
+          "titulo": "13. Contacto",
+          "bloques": [
+            "Para cualquier duda, aclaración o reclamación relacionada con estos Términos, puede contactar a IMSSPIRA en:",
+            "- Correo electrónico: imsspira.tramites@gmail.com",
+            "- Domicilio: Calle Nicolás Romero No. 1555, Int. 5-A, Col. Niños Héroes, C.P. 44260, Guadalajara, Jalisco."
+          ]
+        }
+      ]
+    }
   }
 }

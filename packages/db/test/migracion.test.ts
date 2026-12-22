@@ -18,6 +18,7 @@ const sql13 = leer("0013_evidencia_por_tramite.sql");
 const sql14 = leer("0014_es_prueba.sql");
 const sql15 = leer("0015_domicilio_en_foto.sql");
 const sql16 = leer("0016_quitar_domicilio_y_facial.sql");
+const sql17 = leer("0017_acepta_terminos.sql");
 let db: PGlite;
 const ASESOR = "00000000-0000-0000-0000-000000000001";
 const ADMIN = "00000000-0000-0000-0000-000000000002";
@@ -623,5 +624,26 @@ describe("0016: quitar domicilio por campos y reconocimiento facial", () => {
   it("el estado antiguo rostro_ok sigue existiendo para los trámites históricos", async () => {
     const sol = await nuevaSolicitud();
     await db.query(`update solicitud set estado = 'rostro_ok' where id = $1`, [sol]);
+  });
+});
+
+describe("0017: aceptación de Términos y Condiciones", () => {
+  beforeAll(async () => { await db.exec(sql17); });
+
+  it("los consentimientos anteriores quedan sin aceptación de términos y los nuevos la registran", async () => {
+    const sol = await nuevaSolicitud();
+    const tok = (await db.query<{ id: string }>(
+      `insert into token_enlace (solicitud_id, token_hash, creado_por, expira_en) values ($1, md5(random()::text) || md5(random()::text), $2, now() + interval '72 hours') returning id`,
+      [sol, ASESOR])).rows[0]!.id;
+    await db.query(`insert into consentimiento (solicitud_id, token_id, config_legal_version, acepta_datos_sensibles) values ($1,$2,'v1',true)`, [sol, tok]);
+    const r = await db.query<{ acepta_terminos: boolean }>(`select acepta_terminos from consentimiento where token_id = $1`, [tok]);
+    expect(r.rows[0]!.acepta_terminos).toBe(false); // el código anterior no la pedía: no se presume
+    const sol2 = await nuevaSolicitud();
+    const tok2 = (await db.query<{ id: string }>(
+      `insert into token_enlace (solicitud_id, token_hash, creado_por, expira_en) values ($1, md5(random()::text) || md5(random()::text), $2, now() + interval '72 hours') returning id`,
+      [sol2, ASESOR])).rows[0]!.id;
+    await db.query(`insert into consentimiento (solicitud_id, token_id, config_legal_version, acepta_datos_sensibles, acepta_terminos) values ($1,$2,'v1',true,true)`, [sol2, tok2]);
+    expect((await db.query<{ acepta_terminos: boolean }>(`select acepta_terminos from consentimiento where token_id = $1`, [tok2])).rows[0]!.acepta_terminos).toBe(true);
+    await expect(db.query(`update consentimiento set acepta_terminos = false where token_id = $1`, [tok2])).rejects.toThrow(/solo inserción/);
   });
 });

@@ -31,7 +31,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       <p className="mt-2 text-center text-xs text-gris">Solo para cuentas dadas de alta por el administrador.</p>
 
       <div className="my-6 flex items-center gap-3 text-xs text-gris" aria-hidden="true">
-        <span className="h-px flex-1 bg-gris/40" />o con tu correo y contraseña<span className="h-px flex-1 bg-gris/40" />
+        <span className="h-px flex-1 bg-gris/40" />o con tu correo<span className="h-px flex-1 bg-gris/40" />
       </div>
       <FormularioLogin />
     </section>

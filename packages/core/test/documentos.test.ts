@@ -40,7 +40,7 @@ describe("textos derivados del JSON", () => {
   it("interés, penalización y plazo reflejan la configuración", () => {
     const c = cfg();
     expect(describirInteres(c)).toBe("10% diario, con un tope anual de [por definir]");
-    expect(describirPenalizacion(c)).toBe("$1,500.00 M.N.");
+    expect(describirPenalizacion(c)).toBe("$3,000.00 M.N.");
     expect(describirMomentoPago(c)).toBe("el mismo día en que se reciban los recursos del retiro y, a más tardar, dentro de 1 día hábil siguiente");
     c.interes_moratorio.tope_porcentaje_anual = 36;
     expect(describirInteres(c)).toBe("10% diario, con un tope anual de 36%");
@@ -115,7 +115,7 @@ describe("construirDocumentos", () => {
     expect(t).toMatch(/límite de depósito/);
     expect(t).toMatch(/solo representantes de IMSSPIRA/);
     expect(t).toMatch(/ejecutiva mercantil/);
-    expect(t).toMatch(/Estados Unidos de América/);
+    expect(t).not.toMatch(/Estados Unidos/); // el destino de los datos se informa en el aviso de privacidad y los términos
     expect(t).toMatch(/Primer Partido Judicial/);
     expect(t).not.toMatch(/\{\{/);
   });
@@ -125,6 +125,17 @@ describe("construirDocumentos", () => {
     expect(t).toMatch(/no es posible cancelarlo/);
     expect(t).toMatch(/AFORE y mi banco/);
     expect(t).toMatch(/de manera voluntaria/);
+  });
+  it("el compromiso es un pagaré con los requisitos del art. 170 de la LGTOC", () => {
+    const t = `${d.compromiso.titulo}\n${d.compromiso.clausulas.find((x) => x.titulo === "Pagaré.")!.texto}`;
+    expect(t).toMatch(/PAGARÉ/);                       // la mención de ser pagaré
+    expect(t).toMatch(/incondicionalmente/);           // promesa incondicional
+    expect(t).toMatch(/la cantidad de \$[\d,]+\.00 \([A-ZÁÉÍÓÚÑ ]+ PESOS 00\/100 M\.N\.\)/); // suma determinada, en número y letra
+    expect(t).toMatch(/a la orden de IMSSPIRA/);       // beneficiario
+    expect(t).toMatch(/a la vista/);                   // época de pago
+    expect(t).toMatch(/pagadera en Guadalajara, Jalisco/); // lugar de pago
+    expect(t).toMatch(/se suscribe en Guadalajara, Jalisco, el /); // lugar y fecha de suscripción
+    expect(t).toMatch(/artículo 170/);
   });
   it("sin interés ni penalización desaparecen sus cláusulas", () => {
     const c = cfg();

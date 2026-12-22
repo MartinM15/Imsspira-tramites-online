@@ -33,15 +33,15 @@ function Progreso({ actual }: { actual: number }) {
 }
 
 export function Flujo(p: {
-  token: string; paso: Paso; nombre: string; textoConsentimiento: string; ineSubida: { frente: boolean; reverso: boolean };
+  token: string; paso: Paso; nombre: string; textoConsentimiento: string; textoTerminos: string; ineSubida: { frente: boolean; reverso: boolean };
   datos: ValoresDatos | null; hashDocumentos: string | null; comprobanteSubido: boolean; aceptacion: DatosAceptacion | null; motivoIne: string | null;
 }) {
   return (
     <>
       <Progreso actual={ETAPA_DE[p.paso]} />
       <p className="mt-1 text-xs text-gris sm:hidden">Paso {ETAPA_DE[p.paso] + 1} de {ETAPAS.length}: {ETAPAS[ETAPA_DE[p.paso]]}</p>
-      <div className="mt-5">
-        {p.paso === "consentimiento" && <Consentimiento token={p.token} nombre={p.nombre} texto={p.textoConsentimiento} />}
+      <div className="mt-5 text-justify hyphens-auto">
+        {p.paso === "consentimiento" && <Consentimiento token={p.token} nombre={p.nombre} texto={p.textoConsentimiento} textoTerminos={p.textoTerminos} />}
         {p.paso === "ine" && <SubidaIne token={p.token} inicial={p.ineSubida} motivoRechazo={p.motivoIne} />}
         {p.paso === "datos" && (
           <section>
@@ -75,16 +75,17 @@ function Aviso({ titulo, children }: { titulo: string; children: React.ReactNode
   );
 }
 
-function Consentimiento({ token, nombre, texto }: { token: string; nombre: string; texto: string }) {
+function Consentimiento({ token, nombre, texto, textoTerminos }: { token: string; nombre: string; texto: string; textoTerminos: string }) {
   const router = useRouter();
   const [acepta, setAcepta] = useState(false);
+  const [aceptaTerminos, setAceptaTerminos] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string>();
 
   async function continuar() {
     setCargando(true);
     setError(undefined);
-    const r = await aceptarConsentimiento(token, acepta);
+    const r = await aceptarConsentimiento(token, acepta, aceptaTerminos);
     if (r.error) { setError(r.error); setCargando(false); return; }
     router.refresh();
   }
@@ -93,12 +94,26 @@ function Consentimiento({ token, nombre, texto }: { token: string; nombre: strin
     <section>
       <h1 className="text-2xl font-bold">Hola, {nombre.trim().split(/\s+/)[0]}</h1>
       <p className="mt-2">Vamos a verificar tu identidad y a preparar tus documentos para firmarlos. Te tomará unos minutos.</p>
-      <label className="mt-5 flex items-start gap-3 rounded-lg border border-gris/40 p-4">
-        <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} className="mt-1 h-6 w-6 shrink-0" />
-        <span className="text-sm">{texto}</span>
-      </label>
+      <div className="mt-5 rounded-lg border border-gris/40 p-4">
+        <label className="flex items-start gap-3">
+          <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} className="mt-1 h-6 w-6 shrink-0" />
+          <span className="text-sm">{texto}</span>
+        </label>
+        <a href="/aviso-de-privacidad" target="_blank" rel="noopener noreferrer" className="mt-2 block pl-9 text-sm font-semibold text-azul underline">
+          Leer el Aviso de Privacidad
+        </a>
+      </div>
+      <div className="mt-3 rounded-lg border border-gris/40 p-4">
+        <label className="flex items-start gap-3">
+          <input type="checkbox" checked={aceptaTerminos} onChange={(e) => setAceptaTerminos(e.target.checked)} className="mt-1 h-6 w-6 shrink-0" />
+          <span className="text-sm">{textoTerminos}</span>
+        </label>
+        <a href="/terminos-y-condiciones" target="_blank" rel="noopener noreferrer" className="mt-2 block pl-9 text-sm font-semibold text-azul underline">
+          Leer los Términos y Condiciones de uso
+        </a>
+      </div>
       {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-      <button onClick={continuar} disabled={!acepta || cargando} className={`${botonVerde} mt-5`}>
+      <button onClick={continuar} disabled={!acepta || !aceptaTerminos || cargando} className={`${botonVerde} mt-5`}>
         {cargando ? "Un momento…" : "Continuar"}
       </button>
     </section>

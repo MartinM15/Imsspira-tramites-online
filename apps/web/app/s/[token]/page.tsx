@@ -77,7 +77,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
 
     if (e.estadoEnlace === "valido" && pendientes.length) {
       return (
-        <main className="mx-auto max-w-md p-6">
+        <main className="mx-auto max-w-md p-6 text-justify hyphens-auto">
           {cabecera}
           <p role="status" className="mt-6 rounded-lg border border-green-700 bg-green-50 p-3 text-sm text-green-900">
             <strong>✔ Tus documentos ya están firmados.</strong> Solo falta repetir {pendientes.join(" y ")}: tu asesor revisó ese paso y necesita que lo vuelvas a hacer.
@@ -85,7 +85,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
           <div className="mt-4">
             <Flujo
               token={token} paso="ine" hashDocumentos={null} aceptacion={null} nombre={e.nombre} datos={null}
-              textoConsentimiento="" comprobanteSubido={true} motivoIne={rechazoIne?.motivo ?? null}
+              textoConsentimiento="" textoTerminos="" comprobanteSubido={true} motivoIne={rechazoIne?.motivo ?? null}
               ineSubida={{ frente: ine.some((i) => i.lado === "frente"), reverso: ine.some((i) => i.lado === "reverso") }}
             />
           </div>
@@ -94,7 +94,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
     }
 
     return (
-      <main className="mx-auto max-w-md p-6">
+      <main className="mx-auto max-w-md p-6 text-justify hyphens-auto">
         {cabecera}
         <ExitoFirma nombre={e.nombre} codigo={f ? formatearCodigo(f.codigo) : null} />
         <p className="mt-5 text-sm font-semibold">Descarga y guarda tus documentos:</p>
@@ -124,7 +124,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
   if (!e || e.estadoEnlace !== "valido") {
     const m = MENSAJE[clave === "valido" ? "invalido" : clave];
     return (
-      <main className="mx-auto max-w-md p-6">
+      <main className="mx-auto max-w-md p-6 text-justify hyphens-auto">
         {cabecera}
         <h1 className="mt-6 text-2xl font-bold">{m.titulo}</h1>
         <p className="mt-2">{m.texto}</p>
@@ -159,7 +159,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
   } : null;
 
   return (
-    <main className="mx-auto max-w-md p-6">
+    <main className="mx-auto max-w-md p-6 text-justify hyphens-auto">
       {cabecera}
       <Flujo
         token={token}
@@ -170,6 +170,7 @@ export default async function Firmante({ params }: { params: Promise<{ token: st
         comprobanteSubido={comprobante !== undefined}
         nombre={e.nombre}
         textoConsentimiento={configLegal.aviso_privacidad.texto_consentimiento}
+        textoTerminos={configLegal.terminos_condiciones.texto_aceptacion}
         datos={datos}
         ineSubida={{ frente: ine.some((i) => i.lado === "frente"), reverso: ine.some((i) => i.lado === "reverso") }}
       />

@@ -15,6 +15,16 @@ const clausula = z.object({
   solo_si: z.enum(["pagare", "interes", "penalizacion"]).optional(),
 });
 const parrafo = z.object({ texto: z.string().min(1), solo_si: z.enum(["pagare", "interes", "penalizacion"]).optional() });
+/**
+ * Documento público largo (aviso de privacidad, términos). Cada bloque es un párrafo; convenciones de formato:
+ * «- » al inicio = viñeta, «| a | b» = fila de tabla (las filas consecutivas forman una tabla).
+ */
+const documentoPublico = z.object({
+  titulo: z.string().min(1),
+  encabezado: z.array(z.string().min(1)),
+  secciones: z.array(z.object({ titulo: z.string().min(1), bloques: z.array(z.string().min(1)).min(1) })).min(1),
+});
+
 const plantillaDocumento = z.object({
   titulo: z.string().min(1),
   /** Anexo con la foto del comprobante de domicilio del cliente (el domicilio ya no se captura como texto). */
@@ -53,11 +63,18 @@ export const esquemaLegal = z.object({
     tipo: z.enum(["porcentaje_honorarios", "monto_fijo"]),
     valor: z.number().positive().nullable(),
   }),
-  // Aviso de privacidad: el texto completo lo define el abogado (§12.5); aquí solo la casilla de consentimiento.
+  // Aviso de privacidad: texto de la casilla + documento completo (se publica en /aviso-de-privacidad).
   aviso_privacidad: z.object({
     version: z.string().min(1),
     url: z.string().url().nullable(),
     texto_consentimiento: z.string().min(20),
+    documento: documentoPublico,
+  }),
+  // Términos y condiciones de uso de la aplicación: casilla propia + documento (se publica en /terminos-y-condiciones).
+  terminos_condiciones: z.object({
+    version: z.string().min(1),
+    texto_aceptacion: z.string().min(10),
+    documento: documentoPublico,
   }),
   proteccion_datos: z.object({ ley: z.string().min(1) }),
   garantia_cobro: z.object({

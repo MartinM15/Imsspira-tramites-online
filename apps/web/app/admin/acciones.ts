@@ -24,6 +24,35 @@ export async function iniciarSesion(_: Estado, datos: FormData): Promise<Estado>
   redirect("/admin");
 }
 
+export interface EstadoCodigo { error?: string; enviadoA?: string }
+
+/**
+ * "Olvidé mi contraseña": envía al correo un código de UN SOLO USO. Solo sustituye a la contraseña: después sigue el
+ * autenticador (MFA). No crea cuentas (shouldCreateUser:false) y la respuesta es la misma exista o no el correo.
+ * Requiere que la plantilla de correo "Magic Link" de Supabase incluya {{ .Token }}.
+ */
+export async function pedirCodigo(_: EstadoCodigo, datos: FormData): Promise<EstadoCodigo> {
+  const correo = String(datos.get("correo") ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) || correo.length > 200) return { error: "Escribe un correo válido." };
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.auth.signInWithOtp({ email: correo, options: { shouldCreateUser: false } });
+  // Solo el límite de envíos se informa; cualquier otro fallo (p. ej. correo no registrado) se responde igual que un éxito.
+  if (error && /rate.?limit|seconds|segundos/i.test(`${error.code ?? ""} ${error.message}`)) {
+    return { error: "Espera un minuto antes de pedir otro código." };
+  }
+  return { enviadoA: correo };
+}
+
+export async function verificarCodigo(_: EstadoCodigo, datos: FormData): Promise<EstadoCodigo> {
+  const correo = String(datos.get("correo") ?? "").trim().toLowerCase();
+  const codigo = String(datos.get("codigo") ?? "").replace(/\s/g, "");
+  if (!/^\d{6,10}$/.test(codigo)) return { enviadoA: correo, error: "El código son solo números (6 dígitos)." };
+  const supabase = await supabaseServidor();
+  const { error } = await supabase.auth.verifyOtp({ email: correo, token: codigo, type: "email" });
+  if (error) return { enviadoA: correo, error: "Código incorrecto o vencido. Pide uno nuevo." };
+  redirect("/admin"); // el panel exige además el autenticador (MFA) y que el usuario esté activo
+}
+
 /**
  * Inicio de sesión con Google (OAuth con PKCE a través de Supabase). NO abre el registro: solo entra quien ya tiene un
  * usuario creado por el administrador con ese mismo correo (con "Allow new users to sign up" desactivado en Supabase).

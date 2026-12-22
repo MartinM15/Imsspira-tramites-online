@@ -69,24 +69,25 @@ async function datosPeticion() {
 }
 
 /** Paso 1. El consentimiento se registra por POST (no al abrir el enlace: las vistas previas de WhatsApp lo abren). */
-export async function aceptarConsentimiento(token: string, acepta: boolean): Promise<RespuestaFirmante> {
+export async function aceptarConsentimiento(token: string, acepta: boolean, aceptaTerminos: boolean): Promise<RespuestaFirmante> {
   const e = await enlaceVigente(token);
   if (!e) return { error: ENLACE_INVALIDO };
   if (await excedeLimite(claveLimite(token), "firmante_consent", 10, 60)) return { error: DEMASIADOS };
   if (!acepta) return { error: "Para continuar debes aceptar el tratamiento de tus datos." };
+  if (!aceptaTerminos) return { error: "Para continuar debes aceptar los Términos y Condiciones de uso." };
   if (e.estado !== "creada" && e.estado !== "enviada") return { ok: true }; // ya aceptado
 
   const { ip, userAgent } = await datosPeticion();
   await bd().transaction(async (tx) => {
     await tx.insert(consentimiento).values({
       solicitudId: e.solicitudId, tokenId: e.tokenId, configLegalVersion: configLegal.version,
-      aceptaDatosSensibles: true, ip, userAgent,
+      aceptaDatosSensibles: true, aceptaTerminos: true, ip, userAgent,
     }).onConflictDoNothing();
     await tx.update(solicitud).set({ estado: "abierta" })
       .where(and(eq(solicitud.id, e.solicitudId), inArray(solicitud.estado, ["creada", "enviada"])));
     await registrarAuditoria(tx, {
       usuarioId: null, accion: "consentimiento_aceptado", solicitudId: e.solicitudId,
-      detalle: { tokenId: e.tokenId, configLegal: configLegal.version },
+      detalle: { tokenId: e.tokenId, configLegal: configLegal.version, avisoPrivacidad: configLegal.aviso_privacidad.version, terminos: configLegal.terminos_condiciones.version },
     });
   });
   return { ok: true };
